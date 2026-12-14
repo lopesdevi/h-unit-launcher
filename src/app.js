@@ -36,16 +36,18 @@ const icons = {
 icons.builds=icons.cpu;
 icons.saves=icons.folder;
 icons.presets=icons.gpu;
+icons.graphics=icons.display;
 const views = [
   ["home", "Início"],
   ["library", "Biblioteca"],
-  ["builds","Componentes"],
-  ["presets","Presets gráficos"],
+  ["builds","Builds e componentes"],
+  ["graphics","Configurações gráficas"],
+  ["presets","Presets"],
+  ["assistant", "Análise por IA"],
   ["saves", "Saves"],
   ["optimizer", "Otimização"],
   ["performance", "Desempenho"],
   ["diagnostics", "Diagnóstico"],
-  ["assistant", "Assistente"],
   ["about", "Configurações"],
 ];
 
@@ -81,6 +83,11 @@ const labels = {
     legacy_gpu: ["GPU de geração antiga", "Recursos recentes do DirectX 12 podem faltar."],
     modern_gpu: ["GPU atual", "Suporta os recursos recentes do DirectX 12."],
     upscaling_recommended: ["Upscaling recomendado", "Melhor relação entre nitidez e desempenho neste hardware."],
+    runtime_compatible: ["Componente compatível", "Os requisitos medidos via D3D12 atendem ao componente sugerido."],
+    runtime_experimental: ["Componente experimental", "O componente sugerido funciona com ressalvas neste hardware ou ainda não foi testado pelo autor nesta GPU."],
+    runtime_unavailable: ["Nenhum componente compatível", "Nenhuma camada do catálogo passou na verificação de requisitos."],
+    virtual_machine: ["Máquina virtual", "GPUs virtualizadas podem não expor todos os recursos do Direct3D 12."],
+    cloud_instance: ["Instância de nuvem", "Use o preset Cloud Gaming e confirme os recursos da GPU do provedor."],
   },
 };
 
@@ -113,11 +120,12 @@ function h(tag, attributes = {}, ...children) {
     else if (name.startsWith("on")) element.addEventListener(name.slice(2), value);
     else if (name === "value") element.value = value;
     else if (name === "checked" || name === "disabled" || name === "selected") element[name] = Boolean(value);
+    else if (name === "placeholder" || name === "aria-label" || name === "title") element.setAttribute(name, tr(String(value)));
     else element.setAttribute(name, value === true ? "" : value);
   }
   for (const child of children.flat(Infinity)) {
     if (child === null || child === undefined || child === false) continue;
-    element.append(child.nodeType ? child : document.createTextNode(String(child)));
+    element.append(child.nodeType ? child : document.createTextNode(tr(String(child))));
   }
   return element;
 }
@@ -145,7 +153,7 @@ function card(title, description, body, options = {}) {
 }
 
 function toast(message, kind = "") {
-  const element = h("div", { class: `toast ${kind}` }, String(message));
+  const element = h("div", { class: `toast ${kind}` }, tr(String(message)));
   document.getElementById("toasts").append(element);
   setTimeout(() => element.remove(), kind === "error" ? 9000 : 4500);
 }
@@ -352,7 +360,8 @@ function analysis_readout(analysis) {
     ["Alternativa",analysis.alternative||"—"],
     ["Confiança",({low:"Baixa",medium:"Média",high:"Alta"})[analysis.confidence]||"—"],
     ["Orçamento sugerido",analysis.vram_budget_mb?gigabytes(analysis.vram_budget_mb,1)+" GB":"Indeterminado"],
-    ["Componente",analysis.component==="presentmon"?"PresentMon (medição opcional)":"Nenhum necessário"],
+    ["Componente",analysis.component==="none"?"Nenhum compatível":(runtime.inventory?.components.find(c=>c.id===analysis.component)?.name??analysis.component)],
+    ["Perfil de memória",analysis.console_profile==="series-x"?"Series X":"Series S"],
     ["Resolução alvo", state.overview.hardware.display.width<1280 || state.overview.hardware.display.height<720 ? "Use a nativa" : analysis.target_resolution.replace("x"," × ")],
     ["Upscaling", upscaling],
     ["Texturas", labels.texture[analysis.texture_quality]],
@@ -919,6 +928,9 @@ function render_optimizer() {
         h("h3", {}, tweak.title),
         h("p", {}, tweak.description),
         tweak.note && h("p", {}, tweak.note),
+        tweak.current && h("dl", { class: "tweak-facts" },
+          [["Estado atual", tweak.current], ["Alteração proposta", tweak.proposed], ["Benefício esperado", tweak.benefit], ["Efeitos colaterais", tweak.side_effects], ["Reinício", tweak.requires_restart ? "Necessário" : "Não precisa"], ["Reversão", "Valor anterior guardado; botão Reverter"]]
+            .map(([term, value]) => h("div", {}, h("dt", {}, term), h("dd", {}, value)))),
         h("div", { class: "tags" }, tweak.recommended && h("span", { class: "badge brand" }, "Recomendado para o seu PC"), tweak.requires_admin && h("span", { class: "badge" }, "Pede administrador"), tweak.requires_restart && h("span", { class: "badge" }, "Pede reinício"), by_launcher && h("span", { class: "badge good" }, "Aplicado pelo launcher")),
       ),
       action,
@@ -932,6 +944,8 @@ function render_optimizer() {
       h("div", { class: "head-actions" }, button("Reverter tudo", revert_all), select(Object.fromEntries(Object.keys(modes).map(k=>[k,k])),optimizationMode,v=>{optimizationMode=v;render()}),optimizationMode!=="Personalizado" && button("Aplicar perfil",apply_recommended,{kind:"primary"})),
     ),
     card("Ajustes", `${active} de ${state.tweaks.length} ativos neste PC.`, state.tweaks.map(row), { flush: true }),
+    card("Ajustes por jogo", "Prioridade do processo, otimizações de tela cheia, escala de DPI e GPU preferida são definidas em cada perfil de inicialização e aplicadas só ao executável daquele jogo.", h("div", {}, button("Abrir a biblioteca", () => navigate("library"), { size: "small" }))),
+    card("Fora do escopo", "O launcher não desativa antivírus, firewall, SmartScreen, atualizações do Windows nem serviços do sistema.", null),
   ];
 }
 
@@ -952,6 +966,12 @@ function draw_charts() {
     container.querySelector("b").textContent = reading.text === null ? "indisponível" : `${reading.text} ${reading.unit.replace("/ ", "de ")}`;
     draw_series(container.querySelector("canvas"), state.history[chart.key], chart.color, chart.fill);
   }
+  const sensors = document.getElementById("sensor-readout");
+  if (sensors) {
+    const s = state.sample;
+    const missing = "indisponível";
+    sensors.textContent = `CPU ${s.cpu_clock_mhz ? `${(s.cpu_clock_mhz / 1000).toFixed(2)} GHz efetivos` : missing} · GPU ${s.gpu_clock_mhz ? `${s.gpu_clock_mhz} MHz` : missing} · temperatura da GPU ${s.gpu_temperature_c != null ? `${Math.round(s.gpu_temperature_c)} °C` : missing} · consumo da GPU ${s.gpu_power_w != null ? `${s.gpu_power_w.toFixed(0)} W` : missing}`;
+  }
   const process = document.getElementById("process-readout");
   if (!process) return;
   const sample = state.sample;
@@ -970,6 +990,7 @@ function render_performance() {
         charts.map((chart) => h("div", { class: "card chart", id: `chart-${chart.key}` }, h("div", { class: "chart-head" }, h("span", { class: "muted" }, chart.title), h("b", {}, "–")), h("canvas", { "aria-hidden": "true" }))),
       ),
       h("div",{class:"alert"},icon("display"),h("span",{id:"frame-rate"},desk.fps||"Sem medição de FPS. Ative o PresentMon em Componentes.")),
+      h("div",{class:"alert"},icon("cpu"),h("div",{},h("strong",{},"Frequência, temperatura e energia"),h("span",{id:"sensor-readout"},"Lendo sensores…"),h("small",{class:"muted",style:"display:block"},"Temperatura, clock e consumo da GPU vêm do nvidia-smi em placas NVIDIA. AMD e Intel exigem SDK do fabricante e aparecem como indisponíveis. Temperatura da CPU não é lida."))),
       h("div", { class: "alert" }, icon("performance"), h("div", {}, h("strong", {}, "Jogo em execução"), h("span", { id: "process-readout" }, ""))),
     ),
   ];
@@ -987,7 +1008,7 @@ function exit_report(report) {
       h(
         "div",
         {},
-        h("div", { class: "check-title" }, diagnosis.title),
+        h("div", { class: "check-title" }, diagnosis.title, diagnosis.confidence && h("span", { class: "badge", style: "margin-left:8px" }, `confiança ${diagnosis.confidence}`)),
         h("div", { class: "check-detail" }, diagnosis.detail, diagnosis.faulting_module && ` Módulo onde a falha ocorreu: ${diagnosis.faulting_module}.`, diagnosis.suggestions.length > 0 && h("ul", {}, diagnosis.suggestions.map((suggestion) => h("li", {}, suggestion))), report.backup_note && h("div", { style: "margin-top:6px" }, report.backup_note)),
       ),
       h("span"),
@@ -1011,6 +1032,9 @@ function render_diagnostics() {
       { class: "stack" },
       state.last_exit ? exit_report(state.last_exit) : card("Última sessão", null, h("p", { class: "muted" }, "Quando um jogo iniciado pelo launcher fechar, o motivo aparece aqui. A compatibilidade de cada jogo fica na página dele.")),
       card("Verificação do sistema", null, check_list(state.checks), { flush: true }),
+      card("Pressão de memória", state.background ? `RAM disponível: ${gigabytes(state.overview.hardware.memory.available_mb, 1)} de ${gigabytes(state.overview.hardware.memory.total_mb, 1)} GB. Processos que mais usam memória agora (só nomes; nada é enviado):` : "Lista os processos que mais ocupam RAM, para decidir o que fechar antes de jogar.",
+        state.background ? h("table", { class: "table" }, h("tbody", {}, state.background.map((item) => h("tr", {}, h("td", {}, item.name), h("td", {}, memory_amount(item.memory_mb)))))) : null,
+        { flush: Boolean(state.background), action: button("Analisar processos", async () => { state.background = await call("background_processes"); render(); }, { size: "small" }) }),
     ),
   ];
 }
@@ -1036,15 +1060,20 @@ function render_assistant() {
     h(
       "div",
       { class: "head" },
-      h("div", {}, h("h1", {}, "Assistente"), h("p", { class: "lead" }, "A IA lê só a ficha do seu hardware e devolve uma configuração de partida. Ela não conversa, não recebe texto seu e não vê seus arquivos.")),
+      h("div", {}, h("h1", {}, "Análise por IA"), h("p", { class: "lead" }, "A IA lê só a ficha técnica do seu hardware e escolhe entre opções fechadas: componente, preset e parâmetros permitidos. Ela não conversa, não recebe texto seu e não vê seus arquivos.")),
       h("div", { class: "head-actions" }, button(state.busy ? "Analisando…" : "Analisar com IA", run_assistant, { kind: "primary", icon: "assistant", disabled: !configured || state.busy })),
     ),
     h(
       "div",
       { class: "stack" },
       !configured && h("div", { class: "alert" }, icon("about"), h("div", {}, h("strong", {}, "IA não configurada nesta compilação"), "O launcher está usando as regras locais, que funcionam sem internet.")),
-      h("div",{class:"row-actions"},art("analysis",130),button("Ver presets gráficos",()=>navigate("presets"))),
-      card("Configuração sugerida", null, analysis_readout(analysis), { action: h("span", { class: `badge ${from_assistant ? "brand" : ""}` }, from_assistant ? "Análise da IA" : "Regras locais") }),
+      h("div",{class:"row-actions"},art("analysis",130),button("Aplicar em Configurações gráficas",()=>navigate("graphics"),{kind:"primary"}),button("Ver presets gráficos",()=>navigate("presets"))),
+      card("Configuração sugerida", `Confiança ${({low:"baixa",medium:"média",high:"alta"})[analysis.confidence]??"—"}. Estimativas de FPS não são exibidas: nenhuma medição foi feita.`, analysis_readout(analysis), { action: h("span", { class: `badge ${from_assistant ? "brand" : ""}` }, from_assistant ? "Análise da IA" : "Regras locais") }),
+      analysis.alternatives?.length>0 && card("Componentes alternativos","Também passaram na verificação de compatibilidade deste PC.",h("ul",{class:"reasons"},analysis.alternatives.map(id=>{
+        const c=runtime.inventory?.components.find(item=>item.id===id);
+        const status=runtime.inventory?.compatibility.find(item=>item.component===id)?.status;
+        return h("li",{},h("b",{},c?.name??id),compatibility_labels[status]?.[0]??"");
+      })),{flush:true}),
       h(
         "div",
         { class: "columns" },
@@ -1112,6 +1141,10 @@ function render_about() {
     h("div", { class: "head" }, h("div", {}, h("h1", {}, "Configurações"))),
     card("Interface", "Preferências deste usuário no launcher.",
       h("div", {class:"stack"},
+        h("label", {}, "Idioma ", select({"pt-BR":"Português (Brasil)", en:"English"}, language, value => {
+          save_preference("language", value);
+          window.location.reload();
+        })),
         h("label", {}, "Página inicial ", select(Object.fromEntries(views), preference("start","home"),
           id => save_preference("start", id))),
         toggle("Reduzir movimento", "Desativa animações e transições. A preferência do Windows também é respeitada.",
@@ -1133,7 +1166,7 @@ function render_about() {
   ];
 }
 
-const renderers = { saves:render_save_library, builds:renderStudio, presets:renderStudio, home: render_home, library: render_library, optimizer: render_optimizer, performance: render_performance, diagnostics: render_diagnostics, assistant: render_assistant, about: render_about };
+const renderers = { saves:render_save_library, builds:render_components, graphics:render_graphics, presets:render_presets_library, dxvk:renderStudio, "local-builds":renderStudio, home: render_home, library: render_library, optimizer: render_optimizer, performance: render_performance, diagnostics: render_diagnostics, assistant: render_assistant, about: render_about };
 
 function render() {
   if (!state.overview) return;
@@ -1207,7 +1240,13 @@ async function start() {
   document.getElementById("view").replaceChildren(h("p", { class: "muted" }, "Lendo o hardware…"));
   [state.covers] = await Promise.all([invoke("game_covers"), load_system_data()]);
   desk.inventory=await invoke("package_action",{action:"list",id:"",entryId:null,path:null}).catch(()=>null);
+  load_components();
   await listen("package-progress",({payload})=>{const bar=document.getElementById("package-progress");if(bar)bar.value=payload});
+  await listen("component-progress",({payload})=>{
+    if(!runtime.pending)return;
+    runtime.progress=payload;
+    if(state.view==="builds")render();
+  });
   await listen("frame-rate",({payload:[pid,fps]})=>{
     if(state.overview.running?.process_id!==pid)return;
     desk.fps=fps.toFixed(1)+" FPS · "+(1000/fps).toFixed(2)+" ms · PresentMon";

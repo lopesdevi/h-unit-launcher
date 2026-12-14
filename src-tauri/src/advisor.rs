@@ -598,7 +598,10 @@ async fn client_token(
     base: &Path,
     renew: bool,
 ) -> Result<String, String> {
-    if let Ok(token) = std::env::var("HUNIT_CLIENT_TOKEN") {
+    if let Some(token) = std::env::var("HUNIT_CLIENT_TOKEN")
+        .ok()
+        .filter(|t| !t.is_empty())
+    {
         return Ok(token);
     }
     if !renew {
@@ -702,7 +705,7 @@ pub async fn analyze_with_proxy(
             .map_err(|_| "Sem resposta do proxy da IA.")?;
         if response.status() == reqwest::StatusCode::UNAUTHORIZED
             && !renew
-            && std::env::var("HUNIT_CLIENT_TOKEN").is_err()
+            && std::env::var("HUNIT_CLIENT_TOKEN").map_or(true, |t| t.is_empty())
         {
             let _ = std::fs::remove_file(token_file(base));
             renew = true;

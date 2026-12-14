@@ -16,7 +16,7 @@ const gpu_preference_key: &str = r"Software\Microsoft\DirectX\UserGpuPreferences
 const graphics_drivers_key: &str = r"SYSTEM\CurrentControlSet\Control\GraphicsDrivers";
 const visual_runtime_key: &str = r"SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64";
 
-#[derive(Serialize, Clone)]
+#[derive(Serialize, Clone, Default)]
 pub struct TweakStatus {
     pub id: &'static str,
     pub title: &'static str,
@@ -28,6 +28,10 @@ pub struct TweakStatus {
     pub applied: bool,
     pub available: bool,
     pub note: String,
+    pub current: String,
+    pub proposed: &'static str,
+    pub benefit: &'static str,
+    pub side_effects: &'static str,
 }
 
 pub struct OptimizerContext {
@@ -134,6 +138,26 @@ fn gpu_preference_applied(executables: &[PathBuf]) -> bool {
         })
 }
 
+fn active_scheme_name() -> String {
+    run_hidden("powercfg.exe", &["/getactivescheme"])
+        .ok()
+        .and_then(|output| {
+            let text = output.stdout;
+            let start = text.rfind('(')? + 1;
+            let end = text.rfind(')')?;
+            (start < end).then(|| text[start..end].trim().chars().take(60).collect())
+        })
+        .unwrap_or_else(|| "desconhecido".into())
+}
+
+fn on_off(value: Option<u32>, on: u32, default: &str) -> String {
+    match value {
+        Some(v) if v == on => "Ativado".into(),
+        Some(_) => "Desativado".into(),
+        None => format!("Padrão do Windows ({default})"),
+    }
+}
+
 pub fn list(context: &OptimizerContext) -> Vec<TweakStatus> {
     let active_scheme = active_power_scheme().unwrap_or_default();
     let family = context.hardware.primary_gpu.as_ref().map(|gpu| gpu.family);
@@ -141,8 +165,59 @@ pub fn list(context: &OptimizerContext) -> Vec<TweakStatus> {
         family,
         Some(GpuFamily::NvidiaRtx40) | Some(GpuFamily::NvidiaRtx50)
     );
+    let marked = context
+        .executables
+        .iter()
+        .filter(|executable| {
+            read_user_string(gpu_preference_key, &executable.to_string_lossy())
+                .is_some_and(|value| value.contains("GpuPreference=2"))
+        })
+        .count();
+    let explain = [
+        (
+            active_scheme_name(),
+            "Alto desempenho",
+            "A CPU deixa de reduzir a frequência entre quadros, o que diminui engasgos em jogos pesados.",
+            "Mais consumo e calor; em notebook, a bateria dura menos.",
+        ),
+        (
+            on_off(read_user_dword(game_bar_key, "AutoGameModeEnabled"), 1, "ativado"),
+            "Ativado",
+            "O Windows prioriza o jogo e adia tarefas de manutenção enquanto ele roda.",
+            "Atualizações e algumas notificações podem esperar até o fim da sessão.",
+        ),
+        (
+            match (
+                read_user_dword(game_config_key, "GameDVR_Enabled"),
+                read_user_dword(game_dvr_key, "AppCaptureEnabled"),
+            ) {
+                (Some(0), Some(0)) => "Gravação desligada".to_string(),
+                (None, None) => "Padrão do Windows".to_string(),
+                _ => "Gravação ligada".to_string(),
+            },
+            "Gravação em segundo plano desligada",
+            "Libera GPU, VRAM e disco usados pela captura contínua da Xbox Game Bar.",
+            "O atalho para gravar o que acabou de acontecer deixa de funcionar.",
+        ),
+        (
+            format!("{marked} de {} executáveis marcados", context.executables.len()),
+            "Alto desempenho para todos os executáveis da biblioteca",
+            "Em PCs com duas GPUs, o jogo abre na placa dedicada.",
+            "Em notebooks, mais consumo de energia enquanto o jogo roda.",
+        ),
+        (
+            match hardware_scheduling_mode() {
+                Some(2) => "Ativado (HwSchMode=2)".to_string(),
+                Some(mode) => format!("Desativado (HwSchMode={mode})"),
+                None => "Padrão do driver".to_string(),
+            },
+            "Ativado (HwSchMode=2)",
+            "Exigido pelo DLSS Frame Generation; pode reduzir latência.",
+            "Pede administrador e reinício; drivers antigos podem ficar instáveis.",
+        ),
+    ];
 
-    vec![
+    let mut list = vec![
         TweakStatus {
             id: "power_plan",
             title: "Plano de energia Alto desempenho",
@@ -158,6 +233,7 @@ pub fn list(context: &OptimizerContext) -> Vec<TweakStatus> {
             } else {
                 String::new()
             },
+            ..Default::default()
         },
         TweakStatus {
             id: "game_mode",
@@ -170,6 +246,7 @@ pub fn list(context: &OptimizerContext) -> Vec<TweakStatus> {
             applied: read_user_dword(game_bar_key, "AutoGameModeEnabled") != Some(0),
             available: true,
             note: String::new(),
+            ..Default::default()
         },
         TweakStatus {
             id: "background_recording",
@@ -182,6 +259,7 @@ pub fn list(context: &OptimizerContext) -> Vec<TweakStatus> {
             applied: read_user_dword(game_config_key, "GameDVR_Enabled") == Some(0) && read_user_dword(game_dvr_key, "AppCaptureEnabled") == Some(0),
             available: true,
             note: String::new(),
+            ..Default::default()
         },
         TweakStatus {
             id: "gpu_preference",
@@ -198,6 +276,7 @@ pub fn list(context: &OptimizerContext) -> Vec<TweakStatus> {
             } else {
                 String::new()
             },
+            ..Default::default()
         },
         TweakStatus {
             id: "hardware_scheduling",
@@ -210,8 +289,82 @@ pub fn list(context: &OptimizerContext) -> Vec<TweakStatus> {
             applied: hardware_scheduling_mode() == Some(2),
             available: context.hardware.system.os_build >= 19041,
             note: String::new(),
+            ..Default::default()
         },
-    ]
+    ];
+    for (tweak, (current, proposed, benefit, side_effects)) in list.iter_mut().zip(explain) {
+        tweak.current = current;
+        tweak.proposed = proposed;
+        tweak.benefit = benefit;
+        tweak.side_effects = side_effects;
+    }
+    list
+}
+
+#[derive(Serialize, Clone)]
+pub struct ProcessLoad {
+    pub name: String,
+    pub memory_mb: u64,
+}
+
+/// Largest processes by working set, names only, to explain memory pressure.
+/// Processes the launcher cannot open (other users, protected) are skipped.
+pub fn background_load(limit: usize) -> Vec<ProcessLoad> {
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::System::ProcessStatus::{
+        K32EnumProcesses, K32GetModuleBaseNameW, K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS,
+    };
+    use windows::Win32::System::Threading::{
+        OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_VM_READ,
+    };
+    let mut ids = vec![0u32; 4096];
+    let mut needed = 0u32;
+    if !unsafe {
+        K32EnumProcesses(
+            ids.as_mut_ptr(),
+            (ids.len() * std::mem::size_of::<u32>()) as u32,
+            &mut needed,
+        )
+    }
+    .as_bool()
+    {
+        return Vec::new();
+    }
+    ids.truncate((needed as usize / std::mem::size_of::<u32>()).min(ids.len()));
+    let mut totals: std::collections::BTreeMap<String, u64> = std::collections::BTreeMap::new();
+    for id in ids.into_iter().filter(|id| *id > 4) {
+        let Ok(handle) = (unsafe {
+            OpenProcess(
+                PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_VM_READ,
+                false,
+                id,
+            )
+        }) else {
+            continue;
+        };
+        let mut counters = PROCESS_MEMORY_COUNTERS {
+            cb: std::mem::size_of::<PROCESS_MEMORY_COUNTERS>() as u32,
+            ..Default::default()
+        };
+        let mut name = [0u16; 260];
+        let length = unsafe { K32GetModuleBaseNameW(handle, None, &mut name) } as usize;
+        let read = unsafe { K32GetProcessMemoryInfo(handle, &mut counters, counters.cb) }.as_bool();
+        unsafe {
+            let _ = CloseHandle(handle);
+        }
+        if length == 0 || !read {
+            continue;
+        }
+        let name = String::from_utf16_lossy(&name[..length.min(name.len())]);
+        *totals.entry(name).or_default() += counters.WorkingSetSize as u64 / (1024 * 1024);
+    }
+    let mut list: Vec<ProcessLoad> = totals
+        .into_iter()
+        .map(|(name, memory_mb)| ProcessLoad { name, memory_mb })
+        .collect();
+    list.sort_by_key(|item| std::cmp::Reverse(item.memory_mb));
+    list.truncate(limit);
+    list
 }
 
 fn remember(snapshot: &mut Map<String, Value>, id: &str, previous: Value) {

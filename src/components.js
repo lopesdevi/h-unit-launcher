@@ -258,6 +258,7 @@ function render_components() {
       hardware_strip(),
       ordered.length ? ordered.map(([component, compatibility]) => component_card(component, compatibility, inventory)) : card("Catálogo", null, h("p", { class: "muted" }, "Nenhum componente autorizado neste catálogo.")),
       history_card(inventory),
+      card("Builds locais do jogo", "Registre executáveis do jogo que você já tem, confira o SHA-256 e alterne entre versões.", h("div", { class: "row-actions" }, button("Gerenciar builds locais", () => navigate("local-builds")), button("Configurações gráficas", () => navigate("graphics"), { kind: "ghost" }))),
       packagePanel(),
       h("p", { class: "muted" }, `Catálogo ${inventory.catalog_version} · ${inventory.catalog_origin}${desk.catalog?.note ? ` · ${desk.catalog.note}` : ""}. Nenhum arquivo de jogo é baixado ou distribuído: forneça sua própria cópia.`),
     ),

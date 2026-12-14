@@ -1266,3 +1266,20 @@ progress {accent-color:var(--brand)}
     transition: none;
   }
 }
+
+/* Components, graphics settings and presets (0.4) */
+.badge.bad {background:rgba(248,113,113,0.14);color:var(--bad);border-color:rgba(248,113,113,0.3)}
+.title-line {display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.progress-line {display:grid;grid-template-columns:1fr minmax(160px,260px) auto;gap:12px;align-items:center;font-size:13px;color:var(--soft)}
+.progress-line progress {width:100%}
+.param-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px 18px;margin-bottom:14px}
+.flush-list {display:flex;flex-direction:column}
+.flush-list .check,.flush-list .list-row {padding-inline:0}
+.preset.active {box-shadow:inset 0 0 0 1px var(--good)}
+.preset[disabled] {opacity:.55;cursor:not-allowed}
+.table tr.picked td {background:var(--brand-soft)}
+details > summary {cursor:pointer;color:var(--soft);margin:4px 0}
+details ul {margin:6px 0 0;padding-left:18px;color:var(--dim)}
+.tweak-facts {display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:6px 18px;margin:8px 0 4px;font-size:12.5px}
+.tweak-facts dt {color:var(--faint)}
+.tweak-facts dd {margin:0;color:var(--soft)}

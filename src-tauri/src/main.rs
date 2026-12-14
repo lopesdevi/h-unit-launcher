@@ -408,13 +408,31 @@ fn data_directory(state: State<StateManager>) -> String {
 }
 
 #[tauri::command(async)]
+fn background_processes() -> Vec<optimizer::ProcessLoad> {
+    optimizer::background_load(10)
+}
+
+/// Technical report without user names, paths, game names or file contents.
+#[tauri::command(async)]
 fn export_diagnostics(state: State<StateManager>) -> Result<String, String> {
     let hw = state.refresh_hardware();
+    let snapshot = state.snapshot();
+    let catalog = catalog::cached(state.base_directory())?;
+    let system_drive =
+        PathBuf::from(std::env::var("SystemDrive").unwrap_or_else(|_| "C:".to_string()) + "\\");
     let data = serde_json::json!({
         "version":env!("CARGO_PKG_VERSION"),"windows_build":hw.system.os_build,
-        "display":hw.display,"memory":hw.memory,"cpu_threads":hw.cpu.logical_cores,
-        "adapters":hw.gpus.iter().map(|g|serde_json::json!({"vendor":g.vendor,"device":g.device_id,
-            "driver":g.driver_version,"vram_mb":g.vram_mb,"d3d12":g.direct3d12,"mesh":g.mesh_shaders,"rt":g.ray_tracing})).collect::<Vec<_>>()
+        "virtual_machine":hw.system.virtual_machine,"cloud_instance":hw.system.cloud_instance,
+        "display":hw.display,"memory":hw.memory,"cpu_threads":hw.cpu.logical_cores,"x86_64_v3":hw.cpu.x86_64_v3,
+        "adapters":hw.gpus.iter().map(|g|serde_json::json!({"vendor":g.vendor,"device":g.device_id,"segment":g.segment,
+            "driver":g.driver_version,"vram_mb":g.vram_mb,"caps":g.caps,"upscalers":g.upscalers})).collect::<Vec<_>>(),
+        "catalog_version":catalog.version,
+        "runtimes":snapshot.runtimes.active,
+        "compatibility":components::ranking(&catalog.components,&hw).iter().map(|c|serde_json::json!({"component":c.component,"status":c.status})).collect::<Vec<_>>(),
+        "checks":diagnostics::system_checks(&hw,&state.executables(),hardware::free_space_mb(&system_drive)).iter().map(|c|serde_json::json!({"level":c.level,"title":c.title})).collect::<Vec<_>>(),
+        "sessions":snapshot.games.iter().flat_map(|g|g.sessions.iter().take(5)).map(|s|serde_json::json!({
+            "duration_seconds":s.duration_seconds,"exit_code":format!("0x{:08X}",s.exit_code as u32),"runtime":s.config_id,
+            "peak_memory_mb":s.peak_memory_mb,"peak_vram_mb":s.peak_vram_mb,"fps":s.frames.as_ref().map(|f|f.fps)})).collect::<Vec<_>>(),
     });
     let file = format!("diagnostico-{}.json", library::new_identifier());
     std::fs::write(
@@ -442,6 +460,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             overview,
             export_diagnostics,
+            background_processes,
             studio::studio_action,
             packages::package_action,
             catalog::catalog,

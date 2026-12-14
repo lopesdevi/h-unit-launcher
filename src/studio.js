@@ -82,8 +82,8 @@ function comparison(game){
 function renderStudio(){
   const {games,hardware}=state.overview;
   const game=game_by_id(desk.game) || games[0];
-  const title=state.view==="builds"?"Builds e componentes":"Presets gráficos";
-  if(!game && state.view==="builds") return h("div",{class:"stack"},h("div",{class:"head"},h("h1",{},title),button("Adicionar jogo",add_game,{kind:"primary"})),packagePanel(),card("Builds locais","Adicione um jogo para registrar versões e acompanhar alterações.",art("gpu",150)));
+  const title=state.view==="local-builds"?"Builds locais do jogo":"Presets DXVK";
+  if(!game && state.view==="local-builds") return h("div",{class:"stack"},h("div",{class:"head"},h("h1",{},title),button("Adicionar jogo",add_game,{kind:"primary"})),packagePanel(),card("Builds locais","Adicione um jogo para registrar versões e acompanhar alterações.",art("gpu",150)));
   if(!game) return [h("div",{class:"head"},h("h1",{},title),button("Adicionar jogo",add_game,{kind:"primary"})),
       h("div",{class:"stack"},h("p",{class:"lead"},"Adicione um jogo com DXVK para aplicar um preset ou criar uma configuração personalizada. Os valores indicam limites, não desempenho medido."),
       h("div",{class:"preset-grid"},desk.catalog?.entries.map(p=>h("article",{class:"preset",style:"cursor:default"},art(p.art),h("b",{},p.name),h("span",{},"Até "+p.settings.fps+" FPS"),h("small",{},p.description)))) )];
@@ -101,7 +101,7 @@ function renderStudio(){
   });
   head.append(switchProfile);
   const history=desk.data.profiles[profile.id] || [];
-  if(state.view==="builds"){
+  if(state.view==="local-builds"){
     const add=async()=>{
       const path=await dialog.open({filters:[{name:"Build Windows",extensions:["exe"]}]});
       if(path) studioAction("import",path);
@@ -114,7 +114,7 @@ function renderStudio(){
           h("div",{class:"path",title:b.sha256},h("b",{},b.path),h("p",{},b.architecture+" · "+date_time(b.added)+" · SHA-256 "+b.sha256.slice(0,12))),
           h("div",{class:"row-actions"},button("Verificar",()=>studioAction("verify",b.path)),b.path===game.executable?h("span",{class:"badge good"},"Ativa"):[button("Ativar",()=>studioAction("activate",b.path)),button("Remover",()=>studioAction("remove",b.path),{kind:"ghost"})]))) : h("p",{},"Importe uma versão para registrar o SHA-256 e alternar entre builds.")),
       card("DXVK · adaptador de configuração","D3D10/11 via DXGI • Requer DXVK já instalado e Vulkan compatível. A presença do runtime não foi verificada.",
-        h("div",{class:"row-actions"},art("gpu",116),button("Configurar perfil",()=>navigate("presets")))),
+        h("div",{class:"row-actions"},art("gpu",116),button("Configurar perfil",()=>navigate("dxvk")))),
       card("Adaptadores detectados",null,hardware.gpus.map(g=>h("p",{},g.name+" · "+g.driver_version+" · Vulkan "+(g.vulkan||"não confirmado")+" · Compartilhada "+gigabytes(g.shared_memory_mb||0,1)+" GB · Saldo DXGI do launcher "+(g.dxgi_budget_mb==null?"indisponível":gigabytes(g.dxgi_budget_mb,1)+" GB")+" · VRAM "+gigabytes(g.vram_mb,1)+" GB · D3D12 FL12 "+(g.direct3d12?"✓":"—")+" · Mesh shaders "+(g.mesh_shaders?"✓":"—")+" · RT "+(g.ray_tracing?"✓":"—"))))
     )];
   }

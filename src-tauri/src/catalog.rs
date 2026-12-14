@@ -177,6 +177,24 @@ pub async fn load(base: &std::path::Path, refresh: bool) -> Result<Catalog, Stri
     Ok(best)
 }
 
+/// Cross-checks an envelope produced by scripts/catalog.mjs --sign with the client verifier.
+#[test]
+#[ignore = "requires HUNIT_QA_ENVELOPE and HUNIT_QA_CATALOG_KEY"]
+fn verify_published_envelope() {
+    let bytes = fs::read(std::env::var("HUNIT_QA_ENVELOPE").unwrap()).unwrap();
+    let key = std::env::var("HUNIT_QA_CATALOG_KEY").unwrap();
+    let catalog = verify(&bytes, &key).unwrap();
+    assert_eq!(catalog.origin, "Assinatura verificada");
+    assert!(!catalog.components.is_empty());
+    let mut tampered: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    let mut payload = STANDARD
+        .decode(tampered["payload"].as_str().unwrap())
+        .unwrap();
+    payload[10] ^= 1;
+    tampered["payload"] = STANDARD.encode(payload).into();
+    assert!(verify(tampered.to_string().as_bytes(), &key).is_err());
+}
+
 #[test]
 fn catalog_validation() {
     use ring::signature::{Ed25519KeyPair, KeyPair};

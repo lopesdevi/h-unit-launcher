@@ -1311,7 +1311,7 @@ pub struct Inventory {
 
 /// Installs every required dependency that is missing from `version`.
 async fn ensure_required(
-    app: &AppHandle,
+    app: Option<&AppHandle>,
     state: &StateManager,
     c: &Component,
     version: &str,
@@ -1326,7 +1326,7 @@ async fn ensure_required(
             .iter()
             .find(|d| d.id == status.id)
             .ok_or("Dependência fora do catálogo.")?;
-        install_dependency(Some(app), base, c, version, d)
+        install_dependency(app, base, c, version, d)
             .await
             .map_err(|e| format!("{} {version} instalado, mas {} falhou: {e}", c.name, d.name))?;
         state.update(|db| {
@@ -1550,7 +1550,7 @@ pub async fn component_action(
                 .clone()
                 .unwrap_or(release(&c, None)?.version.clone());
             let _guard = Busy::take()?;
-            ensure_required(&app, &state, &c, &v, &dependencies).await?;
+            ensure_required(Some(&app), &state, &c, &v, &dependencies).await?;
         }
         "import" => {
             let path = PathBuf::from(path.ok_or("Selecione o arquivo.")?);
@@ -1565,7 +1565,7 @@ pub async fn component_action(
             .await?;
             if let Some(v) = installed_version(&state, Some(&path)) {
                 let _guard = Busy::take()?;
-                ensure_required(&app, &state, &c, &v, &dependencies).await?;
+                ensure_required(Some(&app), &state, &c, &v, &dependencies).await?;
             }
         }
         "dependency" => {
@@ -1602,7 +1602,7 @@ pub async fn component_action(
                 install(Some(&app), &state, &list, &id, Some(&latest), None).await?;
             }
             let _guard = Busy::take()?;
-            ensure_required(&app, &state, &c, &latest, &dependencies).await?;
+            ensure_required(Some(&app), &state, &c, &latest, &dependencies).await?;
             switch(&state, &c, &latest, "update")?;
         }
         "activate" => {
@@ -1716,6 +1716,104 @@ mod tests {
         let mut c = good;
         c.adapter = "unknown".into();
         assert!(validate(&[c], &[]).is_err());
+    }
+
+    /// Network test against the real GitHub assets: install two versions of VODKA RDNA with
+    /// their required Agility SDK, switch, roll back, detect tampering and remove. Nothing
+    /// downloaded is executed.
+    #[test]
+    #[ignore = "downloads release assets from GitHub and nuget.org"]
+    fn real_component_install() {
+        let base = std::env::temp_dir().join(format!("hunit-components-{}", new_identifier()));
+        fs::create_dir_all(&base).unwrap();
+        let state = StateManager::new(base.clone());
+        let catalog = crate::catalog::embedded().unwrap();
+        let c = find(&catalog.components, "vodka-rdna").unwrap().clone();
+        let stable: Vec<&Release> = c
+            .releases
+            .iter()
+            .filter(|r| r.channel == "stable")
+            .collect();
+        let (newer, older) = (stable[0].version.clone(), stable[1].version.clone());
+        tauri::async_runtime::block_on(async {
+            for version in [&older, &newer] {
+                install(
+                    None,
+                    &state,
+                    &catalog.components,
+                    &c.id,
+                    Some(version),
+                    None,
+                )
+                .await
+                .unwrap();
+                ensure_required(None, &state, &c, version, &catalog.dependencies)
+                    .await
+                    .unwrap();
+            }
+            let fsr = catalog.dependencies.iter().find(|d| d.id == "fsr").unwrap();
+            install_dependency(None, &base, &c, &newer, fsr)
+                .await
+                .unwrap();
+        });
+        assert_eq!(
+            state.snapshot().runtimes.active[&c.id],
+            older,
+            "first install stays active"
+        );
+        switch(&state, &c, &newer, "activate").unwrap();
+        let status = dependency_status(&base, &c, &newer, &catalog.dependencies);
+        assert!(status
+            .iter()
+            .all(|d| d.installed || d.id != "d3d12-agility" && d.id != "fsr"));
+        assert!(install_dir(&base, &c.id, &newer)
+            .join("D3D12/D3D12Core.dll")
+            .is_file());
+        assert!(verify(&base, &c, &newer).unwrap().ok);
+        let (_, exe, _) = resolve(&state, &catalog.components, &c.id).unwrap();
+        assert!(exe.ends_with("vodka.exe"));
+
+        assert_eq!(previous_version(&state, &c), Some(older.clone()));
+        switch(&state, &c, &older, "rollback").unwrap();
+        assert_eq!(
+            StateManager::new(base.clone()).snapshot().runtimes.active[&c.id],
+            older
+        );
+
+        let readme = install_dir(&base, &c.id, &newer).join("README.md");
+        fs::write(&readme, b"tampered").unwrap();
+        let report = verify(&base, &c, &newer).unwrap();
+        assert_eq!(report.modified, vec!["README.md".to_string()]);
+        assert!(
+            switch(&state, &c, &newer, "activate").is_err(),
+            "tampered version refused"
+        );
+
+        remove(&state, &c, &newer).unwrap();
+        assert!(!install_dir(&base, &c.id, &newer).exists());
+        assert_eq!(state.snapshot().runtimes.installed.len(), 1);
+        let history = state.snapshot().runtimes.history;
+        assert!(history.iter().any(|h| h.contains("rollback")));
+        println!("{}", history.join("\n"));
+        fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
+    fn dependency_sources_are_pinned() {
+        assert!(dependency_url_ok(
+            "https://api.nuget.org/v3-flatcontainer/x/1/x.1.nupkg"
+        ));
+        assert!(dependency_url_ok(
+            "https://github.com/NVIDIA/DLSS/raw/9981c6350dc58c0ce21f024fd65e31e851c31689/LICENSE.txt"
+        ));
+        assert!(!dependency_url_ok(
+            "https://github.com/NVIDIA/DLSS/raw/main/LICENSE.txt"
+        ));
+        assert!(!dependency_url_ok("https://example.com/x.dll"));
+        assert!(!dependency_url_ok(
+            "https://github.com/a/b/raw/9981c6350dc58c0ce21f024fd65e31e851c31689/../x"
+        ));
+        crate::catalog::embedded().unwrap();
     }
 
     #[test]

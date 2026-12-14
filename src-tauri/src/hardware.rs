@@ -434,7 +434,7 @@ fn frame_generator_support(family: GpuFamily, caps: &D3d12Caps, integrated: bool
     list
 }
 
-fn system_tool(tool: &str, args: &[&str]) -> Option<String> {
+pub(crate) fn system_tool(tool: &str, args: &[&str]) -> Option<String> {
     use std::io::Read;
     use std::os::windows::process::CommandExt;
     use std::process::{Command, Stdio};
@@ -796,8 +796,11 @@ pub fn probe() -> HardwareProfile {
     let primary_gpu = gpus
         .iter()
         .filter(|gpu| !gpu.integrated)
+        // First adapter wins ties: DXGI lists the adapter driving the desktop first, and some
+        // drivers enumerate the same card twice with a second LUID that has no counters.
+        .rev()
         .max_by_key(|gpu| gpu.vram_mb)
-        .or_else(|| gpus.iter().max_by_key(|gpu| gpu.vram_mb))
+        .or_else(|| gpus.iter().rev().max_by_key(|gpu| gpu.vram_mb))
         .cloned();
     let system = probe_system(&gpus);
     HardwareProfile {

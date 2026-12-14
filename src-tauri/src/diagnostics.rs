@@ -37,6 +37,8 @@ pub struct ExitDiagnosis {
     pub detail: String,
     pub suggestions: Vec<String>,
     pub faulting_module: Option<String>,
+    /// alta: documented by the runtime project; média: known Windows code; baixa: generic.
+    pub confidence: &'static str,
 }
 
 pub const links: &[(&str, &str)] = &[
@@ -545,6 +547,7 @@ pub fn forced_stop(code: i64) -> ExitDiagnosis {
         detail: "Você forçou o encerramento do jogo.".to_string(),
         suggestions: Vec::new(),
         faulting_module: None,
+        confidence: "alta",
     }
 }
 
@@ -705,15 +708,58 @@ pub fn explain_exit(code: i64, executable: &Path, started_at: u64) -> ExitDiagno
     {
         suggestions.insert(0, hint);
     }
+    let runtime = runtime_hints(unsigned, &executable_name);
+    let confidence = if !runtime.is_empty() {
+        "alta"
+    } else if title.starts_with("Falha do processo") || title.starts_with("Encerrado com código") {
+        "baixa"
+    } else {
+        "média"
+    };
+    for (index, hint) in runtime.into_iter().enumerate() {
+        suggestions.insert(index, hint.to_string());
+    }
 
     ExitDiagnosis {
         code,
         code_hex: format!("0x{unsigned:08X}"),
-        crashed,
+        crashed: crashed || unsigned == 78,
         title: title.to_string(),
         detail: detail.to_string(),
         suggestions,
         faulting_module: module,
+        confidence,
+    }
+}
+
+/// Exit codes the compatibility runtimes document in their troubleshooting guides
+/// (LarpCity docs/troubleshooting-and-crashes.md, VODKA and VODKA RDNA release notes).
+pub fn runtime_hints(code: u32, executable_name: &str) -> Vec<&'static str> {
+    let name = executable_name.to_ascii_lowercase();
+    if !matches!(name.as_str(), "larp.exe" | "vodka.exe" | "minixs.exe") {
+        return Vec::new();
+    }
+    match code {
+        78 => vec![
+            "O runtime recusou a GPU: faltam SV_Barycentrics, mesh shaders (SM 6.6) ou ray tracing DXR. Confira a compatibilidade em Builds e componentes.",
+        ],
+        0x887A_0005 => vec![
+            "NVIDIA: aplique o heap de shaders com 'larp.exe nv-profile --mb 2048' (ou 1024 em placas de 8 a 10 GB) num PowerShell de administrador.",
+            "Em placas de 8 GB use o perfil Series S e deixe o orçamento de streaming automático.",
+        ],
+        0xC000_0409 => vec![
+            "Se o log citar 'WaterTarget: no host copy', o jogo abriu na GPU errada ou faltou VRAM: force a GPU dedicada e use Series S.",
+        ],
+        0x8000_0003 => vec![
+            "Orçamento de streaming manual baixo demais pode encerrar o jogo: volte para automático no preset.",
+        ],
+        0x887A_0006 => vec![
+            "VODKA RDNA: travamentos 0x887A0006 após 5 a 15 minutos foram corrigidos na 1.4.1-pre.1, segundo as notas do projeto.",
+        ],
+        0xC000_0005 => vec![
+            "AMD RX 9000: se a falha estiver em amdxc64.dll durante a compilação de shaders, atualize o componente e limpe o cache.",
+        ],
+        _ => Vec::new(),
     }
 }
 

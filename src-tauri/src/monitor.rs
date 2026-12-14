@@ -30,6 +30,130 @@ pub struct PerformanceSample {
     pub vram_total_mb: u64,
     pub process_cpu_percent: Option<f32>,
     pub process_memory_mb: Option<u64>,
+    /// Effective CPU clock from the Processor Information counters.
+    pub cpu_clock_mhz: Option<u32>,
+    /// GPU sensors. Read through nvidia-smi on NVIDIA; other vendors need their SDKs.
+    pub gpu_temperature_c: Option<f32>,
+    pub gpu_clock_mhz: Option<u32>,
+    pub gpu_power_w: Option<f32>,
+}
+
+struct CpuCounters {
+    query: PDH_HQUERY,
+    frequency: PDH_HCOUNTER,
+    performance: PDH_HCOUNTER,
+}
+
+impl CpuCounters {
+    fn open() -> Option<Self> {
+        let mut query = PDH_HQUERY::default();
+        if unsafe { PdhOpenQueryW(None, 0, &mut query) } != 0 {
+            return None;
+        }
+        let mut frequency = PDH_HCOUNTER::default();
+        let mut performance = PDH_HCOUNTER::default();
+        let ok = unsafe {
+            PdhAddEnglishCounterW(
+                query,
+                &HSTRING::from(r"\Processor Information(_Total)\Processor Frequency"),
+                0,
+                &mut frequency,
+            ) == 0
+                && PdhAddEnglishCounterW(
+                    query,
+                    &HSTRING::from(r"\Processor Information(_Total)\% Processor Performance"),
+                    0,
+                    &mut performance,
+                ) == 0
+        };
+        if !ok {
+            return None;
+        }
+        unsafe { PdhCollectQueryData(query) };
+        Some(Self {
+            query,
+            frequency,
+            performance,
+        })
+    }
+
+    fn read(&self) -> Option<u32> {
+        use windows::Win32::System::Performance::{
+            PdhGetFormattedCounterValue, PDH_FMT_COUNTERVALUE,
+        };
+        if unsafe { PdhCollectQueryData(self.query) } != 0 {
+            return None;
+        }
+        let value = |counter| {
+            let mut out = PDH_FMT_COUNTERVALUE::default();
+            (unsafe { PdhGetFormattedCounterValue(counter, PDH_FMT_DOUBLE, None, &mut out) } == 0)
+                .then_some(unsafe { out.Anonymous.doubleValue })
+        };
+        let (base, percent) = (value(self.frequency)?, value(self.performance)?);
+        let mhz = base * percent / 100.0;
+        (mhz.is_finite() && (100.0..20_000.0).contains(&mhz)).then_some(mhz as u32)
+    }
+}
+
+/// Parses `nvidia-smi --query-gpu=temperature.gpu,clocks.gr,power.draw --format=csv,noheader,nounits`.
+pub fn parse_nvidia_smi(text: &str) -> Option<(f32, u32, Option<f32>)> {
+    let line = text.lines().next()?;
+    let mut parts = line.split(',').map(str::trim);
+    let temperature: f32 = parts.next()?.parse().ok()?;
+    let clock: u32 = parts.next()?.parse().ok()?;
+    let power = parts.next().and_then(|p| p.parse::<f32>().ok());
+    ((-20.0..130.0).contains(&temperature) && clock < 10_000).then_some((temperature, clock, power))
+}
+
+#[test]
+#[ignore = "prints raw GPU counter instances"]
+fn print_gpu_counters() {
+    let gpu = crate::hardware::probe().primary_gpu.unwrap();
+    let counters = GpuCounters::open(&gpu.counter_instance).expect("open");
+    for _ in 0..2 {
+        thread::sleep(Duration::from_secs(1));
+        unsafe { PdhCollectQueryData(counters.query) };
+        let memory = counters.values(counters.memory);
+        let engines = counters.values(counters.utilization);
+        println!(
+            "instance {} · memory {:?} · engines {}",
+            counters.instance,
+            memory,
+            engines.len()
+        );
+    }
+}
+
+#[test]
+#[ignore = "prints live samples of this machine"]
+fn print_live_samples() {
+    let gpu = crate::hardware::probe().primary_gpu;
+    for sample in live_samples(gpu) {
+        println!(
+            "cpu {:.1}% {:?} MHz · gpu {:?}% · vram {:?} MB · temp {:?} · clock {:?} · power {:?}",
+            sample.cpu_percent,
+            sample.cpu_clock_mhz,
+            sample.gpu_percent,
+            sample.vram_used_mb,
+            sample.gpu_temperature_c,
+            sample.gpu_clock_mhz,
+            sample.gpu_power_w
+        );
+    }
+}
+
+#[test]
+fn reads_nvidia_smi_line() {
+    assert_eq!(
+        parse_nvidia_smi("65, 1830, 120.50\n"),
+        Some((65.0, 1830, Some(120.5)))
+    );
+    assert_eq!(
+        parse_nvidia_smi("65, 1830, [N/A]"),
+        Some((65.0, 1830, None))
+    );
+    assert_eq!(parse_nvidia_smi("garbage"), None);
+    assert_eq!(parse_nvidia_smi("500, 1, 1"), None);
 }
 
 #[derive(Clone, Default, Debug)]
@@ -272,17 +396,19 @@ impl GpuCounters {
         if unsafe { PdhCollectQueryData(self.query) } != 0 {
             return (None, None);
         }
-        let engines = self.values(self.utilization);
-        let utilization: f64 = engines
-            .iter()
+        let engines: Vec<f64> = self
+            .values(self.utilization)
+            .into_iter()
             .filter(|(name, _)| name.contains(&self.instance) && name.contains("engtype_3d"))
-            .map(|(_, value)| *value)
-            .sum();
+            .map(|(_, value)| value)
+            .collect();
+        let utilization: f64 = engines.iter().fold(0.0, |sum, value| sum + value);
         let memory = self
             .values(self.memory)
             .into_iter()
             .find(|(name, _)| name.contains(&self.instance))
             .map(|(_, value)| value as u64 / mebibyte);
+        // An adapter without its own engine counters reports nothing rather than 0%.
         (
             (!engines.is_empty()).then_some(utilization.clamp(0.0, 100.0) as f32),
             memory,
@@ -304,12 +430,36 @@ fn sampler(gpu: Option<GpuInfo>) -> impl FnMut(&MonitorManager) -> PerformanceSa
     let vram_total_mb = gpu.as_ref().map(|gpu| gpu.vram_mb).unwrap_or(0);
     let mut previous_system = system_times();
     let mut previous_process: Option<(u32, u64)> = None;
+    let cpu_counters = CpuCounters::open();
+    let nvidia = gpu
+        .as_ref()
+        .is_some_and(|g| g.vendor == crate::hardware::GpuVendor::Nvidia);
+    let mut sensors: Option<(f32, u32, Option<f32>)> = None;
+    let mut tick: u32 = 0;
 
     move |manager| {
         let mut sample = PerformanceSample {
             vram_total_mb,
             ..Default::default()
         };
+        sample.cpu_clock_mhz = cpu_counters.as_ref().and_then(CpuCounters::read);
+        // nvidia-smi costs a process start, so it is read every fifth sample.
+        if nvidia && tick.is_multiple_of(5) {
+            sensors = crate::hardware::system_tool(
+                "nvidia-smi.exe",
+                &[
+                    "--query-gpu=temperature.gpu,clocks.gr,power.draw",
+                    "--format=csv,noheader,nounits",
+                ],
+            )
+            .and_then(|text| parse_nvidia_smi(&text));
+        }
+        tick = tick.wrapping_add(1);
+        if let Some((temperature, clock, power)) = sensors {
+            sample.gpu_temperature_c = Some(temperature);
+            sample.gpu_clock_mhz = Some(clock);
+            sample.gpu_power_w = power;
+        }
 
         let current_system = system_times();
         let mut elapsed_ticks = 0;
