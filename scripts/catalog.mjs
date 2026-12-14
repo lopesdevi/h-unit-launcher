@@ -52,7 +52,7 @@ export function check_catalog(bytes) {
   assert.equal(new Set(components.map((c) => c.id)).size, components.length);
   for (const c of components) {
     assert.match(c.source, /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/);
-    assert(["vodka", "vodka-rdna", "larpcity", "larp-amd", "minixs"].includes(c.adapter), c.adapter);
+    assert(["vodka", "vodka-rdna", "larpcity", "larp-amd", "minixs", "clancy"].includes(c.adapter), c.adapter);
     for (const id of [...c.dependencies, ...c.optional_dependencies]) assert(dependency_ids.has(id), id);
     assert(c.releases.length > 0 && c.releases.length <= 12, `${c.id} releases`);
     for (const r of c.releases) {

@@ -113,7 +113,7 @@ pub const parameters: &[Parameter] = &[
         "frame_generation",
         "frames",
         "Frame Generation",
-        Kind::Choice(&["off", "fsr", "dlss", "xess"])
+        Kind::Choice(&["off", "fsr", "dlss", "xess", "mvfg"])
     ),
     parameter!(
         "frame_generation_factor",

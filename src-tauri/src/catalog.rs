@@ -53,6 +53,10 @@ fn parse(bytes: &[u8], origin: &str) -> Result<Catalog, String> {
     {
         return Err("Catálogo inválido ou de outro esquema.".into());
     }
+    // A layer added after this build has an adapter it does not know: leave that component
+    // out instead of refusing the whole catalog, so older launchers keep receiving updates.
+    data.components
+        .retain(|c| crate::adapters::ids.contains(&c.adapter.as_str()));
     crate::components::validate(&data.components, &data.dependencies)?;
     crate::presets::validate(&data.graphics)?;
     let mut names = std::collections::HashSet::new();
@@ -210,4 +214,14 @@ fn catalog_validation() {
     let mut older: serde_json::Value = serde_json::from_slice(bytes).unwrap();
     older["schema"] = 2.into();
     assert!(parse(older.to_string().as_bytes(), "").is_err());
+
+    // A layer from a newer catalog is left out; the rest of the catalog still loads.
+    let mut newer: serde_json::Value = serde_json::from_slice(bytes).unwrap();
+    let total = newer["components"].as_array().unwrap().len();
+    newer["components"][0]["adapter"] = "added-later".into();
+    let first = newer["components"][0]["id"].as_str().unwrap().to_string();
+    let loaded = parse(newer.to_string().as_bytes(), "").unwrap();
+    assert_eq!(loaded.components.len(), total - 1);
+    assert!(!loaded.components.iter().any(|c| c.id == first));
+    assert!(loaded.components.iter().any(|c| c.id == "clancy"));
 }

@@ -94,6 +94,8 @@ async function releases_for(source) {
 }
 
 let changed = false;
+// Release lists differ from catalog/catalog.json as committed (and as embedded in the build).
+let releases_changed = false;
 for (const source of sources) {
   const component = catalog.components.find((item) => item.id === source.id);
   if (!component) throw new Error(`catalog/catalog.json has no component ${source.id}`);
@@ -103,7 +105,7 @@ for (const source of sources) {
   const before = JSON.stringify(component.releases);
   component.releases = releases;
   const now = JSON.stringify(component.releases);
-  if (before !== now) changed = true;
+  if (before !== now) changed = releases_changed = true;
   console.log(`${source.id}: ${releases.map((r) => `${r.version}${r.channel === "prerelease" ? "*" : ""} (${r.entries} files, ${(r.unpacked_bytes / 1048576).toFixed(1)} MiB, ${r.executable})`).join(", ")}`);
 }
 
@@ -125,7 +127,9 @@ if (process.argv.includes("--write")) {
     const content = ({ version, published: date, ...rest }) => canonical(rest);
     changed = content(published) !== content(catalog);
     if (changed) {
-      catalog.version = Math.max(catalog.version, published.version + 1);
+      // A build embeds the committed version and ignores a remote catalog that is not higher,
+      // so new releases must also move past the committed one.
+      catalog.version = Math.max(catalog.version + (releases_changed ? 1 : 0), published.version + 1);
       catalog.published = today;
     } else {
       catalog.version = published.version;

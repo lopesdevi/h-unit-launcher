@@ -6,7 +6,7 @@
 
 ### Windows desktop launcher and runtime manager for Xbox Series / GDK D3D12 compatibility layers
 
-Install, verify, configure and switch **VODKA, VODKA RDNA, LarpCity, Larp AMD and MiniXS** from one place.<br />
+Install, verify, configure and switch **VODKA, VODKA RDNA, LarpCity, Larp AMD, MiniXS and Clancy** from one place.<br />
 Measured GPU compatibility · signed catalog · per-game graphics presets · DLSS / FSR / XeSS · low VRAM profiles · save backups.
 
 [![Latest release](https://img.shields.io/github/v/release/lopesdevi/h-unit-launcher?include_prereleases&label=release&color=7b6cf6)](https://github.com/lopesdevi/h-unit-launcher/releases)
@@ -77,6 +77,7 @@ Measured GPU compatibility · signed catalog · per-game graphics presets · DLS
 | **LarpCity** | [larpcity/larp](https://github.com/larpcity/larp) | Tested | Separate AMD channel | Separate Arc channel (B-series) | FULL ZIP | Agility SDK, DLSS and FSR included; frame generation up to 6x |
 | **Larp AMD** | [iceboerg00/larp-amd](https://github.com/iceboerg00/larp-amd) | Works | Tested (RX 6000/7000/9000) | Works | FULL ZIP | Anti-Lag 2; frame generation up to 6x |
 | **MiniXS** | [Androtim/MiniXS](https://github.com/Androtim/MiniXS) | Supported | Supported | Unverified | Single EXE + Agility SDK | Lowest RAM and VRAM footprint focus; ray tracing optional |
+| **Clancy** | [ka1qux/clancy-larp](https://github.com/ka1qux/clancy-larp) | Supported (run `nvidia-shader-heap.cmd` once as administrator) | Tested (RX 7800 XT) | Supported (Arc) | ZIP + Agility SDK | Based on Larp AMD; picture at the screen size, FSR 3.1/4, DLSS, MVFG frame generation up to 6x; DirectX 12 Ultimate and 8 GB VRAM or more |
 
 Support levels repeat each project's own documentation. The launcher's compatibility check combines them with what your GPU reports.
 
@@ -164,6 +165,7 @@ H-Unit Launcher only manages these projects; every credit belongs to their autho
 - **LarpCity**: [larpcity/larp](https://github.com/larpcity/larp), GPL-3.0-or-later; based on VIctory and CNF's original `larp`
 - **Larp AMD** by iceboerg00: [iceboerg00/larp-amd](https://github.com/iceboerg00/larp-amd), GPL-3.0-or-later
 - **MiniXS** by Androtim: [Androtim/MiniXS](https://github.com/Androtim/MiniXS), GPL-3.0-or-later
+- **Clancy** by ka1qux: [ka1qux/clancy-larp](https://github.com/ka1qux/clancy-larp), GPL-3.0-or-later; origins in its NOTICE
 - **Vendor runtimes**, downloaded from official sources with their licenses: Microsoft Direct3D 12 Agility SDK, AMD FidelityFX SDK, NVIDIA DLSS, Intel XeSS, SDL3
 - **Tools**: [Intel PresentMon](https://github.com/GameTechDev/PresentMon) (MIT), [Tauri](https://tauri.app), [Anthropic Claude](https://www.anthropic.com)
 
@@ -173,7 +175,7 @@ The launcher itself is released under the [MIT License](LICENSE). It does not in
 
 ## Português
 
-**Launcher para Windows que instala, verifica e configura camadas de compatibilidade D3D12 de títulos Xbox Series / GDK:** VODKA, VODKA RDNA, LarpCity, Larp AMD e MiniXS.
+**Launcher para Windows que instala, verifica e configura camadas de compatibilidade D3D12 de títulos Xbox Series / GDK:** VODKA, VODKA RDNA, LarpCity, Larp AMD, MiniXS e Clancy.
 
 > **Sem arquivos do jogo e sem código dos componentes.** Cada camada é baixada da página de release do próprio autor e conferida por SHA-256 antes de extrair. Você fornece a sua própria cópia do jogo.
 

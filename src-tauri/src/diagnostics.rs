@@ -736,6 +736,18 @@ pub fn explain_exit(code: i64, executable: &Path, started_at: u64) -> ExitDiagno
 /// (LarpCity docs/troubleshooting-and-crashes.md, VODKA and VODKA RDNA release notes).
 pub fn runtime_hints(code: u32, executable_name: &str) -> Vec<&'static str> {
     let name = executable_name.to_ascii_lowercase();
+    // Clancy: README "Troubleshooting" and docs/troubleshooting-and-crashes.md.
+    if name == "clancy.exe" {
+        return match code {
+            0x887A_0005 => vec![
+                "NVIDIA: na pasta do Clancy, clique com o botão direito em nvidia-shader-heap.cmd > Executar como administrador. Faça uma vez e repita depois de atualizar o driver.",
+            ],
+            0x8000_0003 => vec![
+                "O relatório de falha do Clancy indica o endereço. Em +0x2279daa, deixe o orçamento de streaming automático e, em placas de 6 a 8 GB, use Series S e texturas um nível abaixo.",
+            ],
+            _ => Vec::new(),
+        };
+    }
     if !matches!(name.as_str(), "larp.exe" | "vodka.exe" | "minixs.exe") {
         return Vec::new();
     }

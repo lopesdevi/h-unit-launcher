@@ -81,7 +81,7 @@ const english = {
   "Todos os ajustes": "All settings", "Preencher com o recomendado": "Fill with the recommendation", "O maior aceito": "Highest accepted",
   "Escolha cada valor ou use Padrão do jogo para devolver o controle ao menu do jogo. Só aparecem os ajustes que esta camada documenta; os marcados como não testados vêm da página Untested do próprio projeto.":
     "Pick each value or use Game default to hand control back to the game's menu. Only settings documented by this layer appear; those marked as not tested come from the project's own Untested page.",
-  " · não testado pelo projeto": " · not tested by the project", "Ligado": "On", "Desligado": "Off", "Ligado + Boost": "On + Boost",
+  " · não testado pelo projeto": " · not tested by the project", "Ligado": "On", "Desligado": "Off", "Ligado + Boost": "On + Boost", "MVFG (da camada)": "MVFG (layer's own)",
   "Tela cheia sem bordas": "Borderless fullscreen", "Janela": "Windowed", "Baixo": "Low", "Médio": "Medium", "Alto": "High",
   "Nativa": "Native", "Ultra qualidade": "Ultra quality", "Ultra desempenho": "Ultra performance",
   "Console e memória": "Console and memory", "Imagem e tela": "Image and display", "Quadros e latência": "Frames and latency",

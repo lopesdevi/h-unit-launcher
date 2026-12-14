@@ -5,5 +5,6 @@
   { "id": "larpcity-amd", "source": "larpcity/larp", "tag": "^v\\d+\\.\\d+\\.\\d+(-amd-rc\\.\\d+)?$", "asset": "-windows-amd-FULL\\.zip$", "format": "zip", "executable": "larp.exe", "keep": 2, "prereleases": 1 },
   { "id": "larpcity-arc", "source": "larpcity/larp", "tag": "^v\\d+\\.\\d+\\.\\d+(-arc-rc\\.\\d+)?$", "asset": "-windows-arc-FULL\\.zip$", "format": "zip", "executable": "larp.exe", "keep": 2, "prereleases": 1 },
   { "id": "larp-amd", "source": "iceboerg00/larp-amd", "tag": "^amd-\\d+(\\.\\d+)*$", "asset": "^larp-amd-[0-9.]+\\.zip$", "format": "zip", "executable": "larp.exe", "keep": 3, "prereleases": 0 },
-  { "id": "minixs", "source": "Androtim/MiniXS", "asset": "^MiniXS\\.exe$", "format": "exe", "executable": "MiniXS.exe", "keep": 2, "prereleases": 1 }
+  { "id": "minixs", "source": "Androtim/MiniXS", "asset": "^MiniXS\\.exe$", "format": "exe", "executable": "MiniXS.exe", "keep": 2, "prereleases": 1 },
+  { "id": "clancy", "source": "ka1qux/clancy-larp", "tag": "^v\\d+\\.\\d+\\.\\d+$", "asset": "^Clancy-[0-9.]+\\.zip$", "format": "zip", "executable": "clancy.exe", "keep": 3, "prereleases": 0 }
 ]

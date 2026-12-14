@@ -1,5 +1,12 @@
 # H-Unit Launcher
 
+## 0.6.1 • 14/12/2026
+
+- Nova camada: Clancy (ka1qux/clancy-larp), baseado no larp-amd. O launcher instala, verifica, atualiza e inicia o Clancy com as variáveis CLANCY_* e grava os ajustes documentados no settings.ini dele, incluindo DLSS Ray Reconstruction, densidade de pessoas e trânsito e o MVFG até 6x.
+- O orçamento de streaming só é repassado ao Clancy entre 2000 e 16000 MB, como o projeto documenta.
+- Um catálogo com uma camada que esta versão não conhece deixa só essa camada de fora, em vez de ser recusado inteiro.
+- A sincronização agendada do catálogo passa a subir a versão acima da que vai embutida no launcher quando chega um release novo, para os clientes não ignorarem a atualização.
+
 ## 0.6.0 • 14/12/2026
 
 - Primeiros passos: a camada recomendada para o seu hardware, a pasta da build do jogo (o executável é achado pelo MicrosoftGame.config) e Aplicar e jogar, que vincula a camada e aplica a configuração recomendada.

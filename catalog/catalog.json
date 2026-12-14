@@ -1,6 +1,6 @@
 {
   "schema": 3,
-  "version": 4,
+  "version": 5,
   "published": "2026-12-14",
   "components": [
     {
@@ -175,19 +175,19 @@
       "stability": "experimental",
       "releases": [
         {
-          "version": "1.4.1-pre.1",
-          "tag": "v1.4.1-pre.1",
+          "version": "1.4.1-pre.2",
+          "tag": "v1.4.1-pre.2",
           "channel": "prerelease",
-          "published": "2026-12-13",
+          "published": "2026-12-14",
           "asset": "vodka-rdna-win64.zip",
-          "url": "https://github.com/VGLALALA/vodka-rdna/releases/download/v1.4.1-pre.1/vodka-rdna-win64.zip",
-          "sha256": "5e056d96591ce606cbd9c368aa41890de77cc288b813264264051f5eb11ba5ca",
-          "bytes": 12550404,
+          "url": "https://github.com/VGLALALA/vodka-rdna/releases/download/v1.4.1-pre.2/vodka-rdna-win64.zip",
+          "sha256": "dd391396a2d8b2aac6350f55e6df63f622066dbdabf1774152ea4aecb6512c3b",
+          "bytes": 12715639,
           "format": "zip",
           "executable": "vodka.exe",
           "entries": 12,
-          "unpacked_bytes": 42724280,
-          "changelog": "https://github.com/VGLALALA/vodka-rdna/releases/tag/v1.4.1-pre.1"
+          "unpacked_bytes": 43199924,
+          "changelog": "https://github.com/VGLALALA/vodka-rdna/releases/tag/v1.4.1-pre.2"
         },
         {
           "version": "1.4.0",
@@ -666,6 +666,36 @@
       "stability": "stable",
       "releases": [
         {
+          "version": "2.2.1",
+          "tag": "v2.2.1",
+          "channel": "stable",
+          "published": "2026-12-14",
+          "asset": "MiniXS.exe",
+          "url": "https://github.com/Androtim/MiniXS/releases/download/v2.2.1/MiniXS.exe",
+          "sha256": "4b449af4ed1ec949a95cc10d3236e14208c269f391ff5dd54030f4c98e47e584",
+          "bytes": 34659328,
+          "format": "exe",
+          "executable": "MiniXS.exe",
+          "entries": 1,
+          "unpacked_bytes": 34659328,
+          "changelog": "https://github.com/Androtim/MiniXS/releases/tag/v2.2.1"
+        },
+        {
+          "version": "2.2.0",
+          "tag": "v2.2.0",
+          "channel": "stable",
+          "published": "2026-12-14",
+          "asset": "MiniXS.exe",
+          "url": "https://github.com/Androtim/MiniXS/releases/download/v2.2.0/MiniXS.exe",
+          "sha256": "61a95a84bb7bf442dd74f1bc12eccd26626c82f1df53e1caaaac93c2fad8b760",
+          "bytes": 35654656,
+          "format": "exe",
+          "executable": "MiniXS.exe",
+          "entries": 1,
+          "unpacked_bytes": 35654656,
+          "changelog": "https://github.com/Androtim/MiniXS/releases/tag/v2.2.0"
+        },
+        {
           "version": "2.2.0-rc.8",
           "tag": "v2.2.0-rc.8",
           "channel": "prerelease",
@@ -679,36 +709,117 @@
           "entries": 1,
           "unpacked_bytes": 35654144,
           "changelog": "https://github.com/Androtim/MiniXS/releases/tag/v2.2.0-rc.8"
+        }
+      ]
+    },
+    {
+      "id": "clancy",
+      "name": "Clancy",
+      "developer": "ka1qux",
+      "source": "ka1qux/clancy-larp",
+      "license": "GPL-3.0-or-later",
+      "description": "Camada baseada no larp-amd com correções de VODKA, Darner e outros projetos. Gera a imagem no tamanho da tela, usa FSR 3.1 ou FSR 4, DLSS e o MVFG próprio, e tem menu F10 e painel de desempenho F9 no jogo.",
+      "adapter": "clancy",
+      "based_on": "iceboerg00/larp-amd",
+      "dependencies": [
+        "d3d12-agility"
+      ],
+      "optional_dependencies": [
+        "fsr",
+        "dlss"
+      ],
+      "vendors": {
+        "nvidia": "experimental",
+        "amd": "tested",
+        "intel": "unverified"
+      },
+      "requirements": {
+        "os_build": 10240,
+        "feature_level": "12_0",
+        "shader_model": "6.6",
+        "resource_binding_tier": 0,
+        "enhanced_barriers": true,
+        "wave32": false,
+        "mesh_shaders": "required",
+        "raytracing": "required",
+        "avx2": false,
+        "x86_64_v3": false
+      },
+      "minimum": {
+        "vram_mb": 8192,
+        "ram_mb": null,
+        "note": "README: DirectX 12 Ultimate e 8 GB ou mais. Em placas de 8 a 10 GB, texturas um ou dois níveis abaixo e orçamento de streaming menor."
+      },
+      "recommended": {
+        "vram_mb": null,
+        "ram_mb": null,
+        "note": "32 GB de RAM; RAM e arquivo de paginação somando pelo menos 40 GB, sem o que o launcher do projeto não inicia o jogo."
+      },
+      "usage": {
+        "vram_mb": null,
+        "ram_mb": null,
+        "note": "O README cita de 24 a 30 GB de memória reservada numa sessão longa e cerca de 2 GB de cache de shaders."
+      },
+      "features": [
+        "Imagem no tamanho da tela em vez do 4K do console reduzido",
+        "FSR 3.1 ou FSR 4 como anti-aliasing nativo ou upscaling, e DLSS",
+        "Frame Generation: DLSS, FSR 2x e MVFG próprio até 6x em qualquer placa",
+        "DLSS Ray Reconstruction experimental em placas NVIDIA RTX",
+        "HDR10, Reflex, Anti-Lag 2 e densidade de pessoas e trânsito",
+        "Menu F10 e painel de desempenho F9 dentro do jogo"
+      ],
+      "known_issues": [
+        "NVIDIA: rode nvidia-shader-heap.cmd como administrador uma vez, na pasta do Clancy, ou o jogo fecha com Device Lost (0x887A0005).",
+        "A primeira abertura compila todos os shaders e leva de 10 a 30 minutos.",
+        "O orçamento de streaming abaixo de 2000 MB não é repassado: o projeto documenta que ele trava o jogo.",
+        "Os ajustes da página Untested podem estragar a imagem ou o FPS; reinicie o jogo depois de mudar um."
+      ],
+      "stability": "stable",
+      "releases": [
+        {
+          "version": "1.8.6",
+          "tag": "v1.8.6",
+          "channel": "stable",
+          "published": "2026-12-14",
+          "asset": "Clancy-1.8.6.zip",
+          "url": "https://github.com/ka1qux/clancy-larp/releases/download/v1.8.6/Clancy-1.8.6.zip",
+          "sha256": "a5bd5e7068ac16283c717169636f5b8ad24aa534cdb9fa613340b01befef626d",
+          "bytes": 24675433,
+          "format": "zip",
+          "executable": "bin/clancy.exe",
+          "entries": 258,
+          "unpacked_bytes": 50969781,
+          "changelog": "https://github.com/ka1qux/clancy-larp/releases/tag/v1.8.6"
         },
         {
-          "version": "2.1.2",
-          "tag": "v2.1.2",
+          "version": "1.8.5",
+          "tag": "v1.8.5",
           "channel": "stable",
-          "published": "2026-12-11",
-          "asset": "MiniXS.exe",
-          "url": "https://github.com/Androtim/MiniXS/releases/download/v2.1.2/MiniXS.exe",
-          "sha256": "d8bd77189c3ff87c620523120db5b9bf2748b9b304709493afd6a24d280f91e6",
-          "bytes": 34950656,
-          "format": "exe",
-          "executable": "MiniXS.exe",
-          "entries": 1,
-          "unpacked_bytes": 34950656,
-          "changelog": "https://github.com/Androtim/MiniXS/releases/tag/v2.1.2"
+          "published": "2026-12-14",
+          "asset": "Clancy-1.8.5.zip",
+          "url": "https://github.com/ka1qux/clancy-larp/releases/download/v1.8.5/Clancy-1.8.5.zip",
+          "sha256": "48e86db658b4ce046d30fadc48d9f5db8eae6d4bd4b850f7780df2c45695772e",
+          "bytes": 24546454,
+          "format": "zip",
+          "executable": "bin/clancy.exe",
+          "entries": 258,
+          "unpacked_bytes": 50921211,
+          "changelog": "https://github.com/ka1qux/clancy-larp/releases/tag/v1.8.5"
         },
         {
-          "version": "2.1.1",
-          "tag": "v2.1.1",
+          "version": "1.8.4",
+          "tag": "v1.8.4",
           "channel": "stable",
-          "published": "2026-12-10",
-          "asset": "MiniXS.exe",
-          "url": "https://github.com/Androtim/MiniXS/releases/download/v2.1.1/MiniXS.exe",
-          "sha256": "ffb6a637bdef91749eb652102bb7139f3980273d09d776fb7982e8a8ee50a39e",
-          "bytes": 34396160,
-          "format": "exe",
-          "executable": "MiniXS.exe",
-          "entries": 1,
-          "unpacked_bytes": 34396160,
-          "changelog": "https://github.com/Androtim/MiniXS/releases/tag/v2.1.1"
+          "published": "2026-12-13",
+          "asset": "Clancy-1.8.4.zip",
+          "url": "https://github.com/ka1qux/clancy-larp/releases/download/v1.8.4/Clancy-1.8.4.zip",
+          "sha256": "03d1aa46a1900105460c88af03ad4275f408f8b324618ec96b6b62edea28ddd0",
+          "bytes": 24173726,
+          "format": "zip",
+          "executable": "bin/clancy.exe",
+          "entries": 258,
+          "unpacked_bytes": 50046255,
+          "changelog": "https://github.com/ka1qux/clancy-larp/releases/tag/v1.8.4"
         }
       ]
     }

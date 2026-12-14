@@ -13,7 +13,14 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use tauri::State;
 
-pub const ids: &[&str] = &["vodka", "vodka-rdna", "larpcity", "larp-amd", "minixs"];
+pub const ids: &[&str] = &[
+    "vodka",
+    "vodka-rdna",
+    "larpcity",
+    "larp-amd",
+    "minixs",
+    "clancy",
+];
 
 type Map = &'static [(&'static str, &'static str)];
 
@@ -38,6 +45,12 @@ pub struct Adapter {
     pub env_dirs: &'static [(&'static str, &'static str)],
     /// Files inside the package the runtime or its scripts rewrite.
     pub mutable: &'static [&'static str],
+    /// Prefix of the runtime's own variables (`<prefix>_DATA_DIR`, `_CACHE_DIR`, `_RESOLUTION`).
+    pub prefix: &'static str,
+    /// Variables the project's own launcher sets by default on every start.
+    pub start_env: &'static [(&'static str, &'static str)],
+    /// `--stream-budget` values (MB) the project documents as safe; others are not passed.
+    pub stream_budget: (u32, u32),
 }
 
 impl Adapter {
@@ -115,6 +128,8 @@ const density: Map = &[
     ("high", "100%"),
     ("ultra", "125%"),
 ];
+/// Clancy offers 25% to 100% (`crowd_density`, `traffic_density`), nothing above the title's.
+const density_clancy: Map = &[("low", "50%"), ("medium", "75%"), ("high", "100%")];
 
 macro_rules! setting {
     ($param:literal, $key:literal, $map:expr) => {
@@ -243,6 +258,24 @@ const minixs_picture: &[IniSetting] = &[
     setting!("texture_quality", "texture_detail", texture_detail),
     setting!("motion_blur", "motion_blur", switch),
 ];
+/// Picture page of Clancy (`crates/clancy-game/src/settings.rs`, `SETTINGS`, `Page::Picture`).
+const clancy_picture: &[IniSetting] = &[
+    setting!("upscaler", "upscaler", upscaler_plain),
+    setting!("upscaler_mode", "upscaler_mode", modes_full),
+    setting!("sharpening", "upscaler_sharpening", sharpening),
+    setting!("reflex", "reflex", reflex),
+    setting!("amd_anti_lag", "antilag2", switch),
+    setting!("window_mode", "borderless", borderless),
+    setting!("hdr", "hdr", switch),
+    setting!("ray_reconstruction", "dlss_rr", switch),
+    setting!("texture_quality", "texture_detail", texture_detail),
+    setting!("object_density", "crowd_density", density_clancy),
+    setting!("object_density", "traffic_density", density_clancy),
+    setting!("motion_blur", "motion_blur", switch),
+];
+
+/// Any positive `--stream-budget`: the larp-based projects document no bounds.
+const any_budget: (u32, u32) = (1, u32::MAX);
 
 pub const adapters: &[Adapter] = &[
     Adapter {
@@ -257,6 +290,9 @@ pub const adapters: &[Adapter] = &[
             ("LARP_XESS_PATH", "xess"),
         ],
         mutable: &[],
+        prefix: "LARP",
+        start_env: &[],
+        stream_budget: any_budget,
     },
     Adapter {
         id: "vodka-rdna",
@@ -266,6 +302,9 @@ pub const adapters: &[Adapter] = &[
         tables: &[vodka_picture, rdna_picture, untested_shared],
         env_dirs: &[("LARP_FSR_PATH", "fsr"), ("LARP_XESS_PATH", "xess")],
         mutable: &["play.txt"],
+        prefix: "LARP",
+        start_env: &[],
+        stream_budget: any_budget,
     },
     Adapter {
         id: "larpcity",
@@ -279,6 +318,9 @@ pub const adapters: &[Adapter] = &[
             ("LARP_SHADER_REPLACE", "shader-replace"),
         ],
         mutable: &["Larp/options.ini"],
+        prefix: "LARP",
+        start_env: &[],
+        stream_budget: any_budget,
     },
     Adapter {
         id: "larp-amd",
@@ -292,6 +334,9 @@ pub const adapters: &[Adapter] = &[
             ("LARP_SHADER_REPLACE", "shader-replace"),
         ],
         mutable: &["options.ini", "bindings.ini"],
+        prefix: "LARP",
+        start_env: &[],
+        stream_budget: any_budget,
     },
     Adapter {
         id: "minixs",
@@ -301,6 +346,29 @@ pub const adapters: &[Adapter] = &[
         tables: &[minixs_picture, untested_shared],
         env_dirs: &[("LARP_FSR_PATH", "fsr"), ("LARP_DLSS_PATH", "dlss")],
         mutable: &[],
+        prefix: "LARP",
+        start_env: &[],
+        stream_budget: any_budget,
+    },
+    // Clancy: docs/environment-variables.md and apps/clancy-launcher/src/play.rs.
+    Adapter {
+        id: "clancy",
+        frame_rates: &[30, 40, 60, 120, 240],
+        // `mvfg` is the layer's own generator (any card, up to 6x); FSR's is 2x only.
+        frame_generators: &["dlss", "fsr", "mvfg"],
+        frame_generation_factors: &["2x", "3x", "4x", "5x", "6x"],
+        tables: &[clancy_picture, untested_shared],
+        env_dirs: &[
+            ("CLANCY_FSR_PATH", "fsr"),
+            ("CLANCY_DLSS_PATH", "dlss"),
+            ("CLANCY_SHADER_REPLACE", "shader-replace"),
+        ],
+        mutable: &[],
+        prefix: "CLANCY",
+        // The project's launcher default "Picture at the size of the screen" (`screen_size = on`).
+        start_env: &[("CLANCY_DISPLAY_SIZE", "host")],
+        // play.rs `stream_budget`: lower budgets starve the title into its own stop (0x80000003).
+        stream_budget: (2000, 16000),
     },
 ];
 
@@ -661,6 +729,77 @@ fn apply_profile(
     Ok(notes)
 }
 
+/// Command line after the runtime's executable: `run <game> --execute --console <profile>`,
+/// the stream budget when the project documents it as safe, then the title's own arguments.
+fn start_arguments(
+    a: &Adapter,
+    values: &BTreeMap<String, String>,
+    executable: &str,
+    title_args: Vec<String>,
+) -> Vec<String> {
+    let mut args = vec![
+        "run".to_string(),
+        executable.to_string(),
+        "--execute".to_string(),
+        "--console".to_string(),
+        values
+            .get("console_profile")
+            .filter(|v| matches!(v.as_str(), "series-s" | "series-x"))
+            .cloned()
+            .unwrap_or_else(|| "series-s".into()),
+    ];
+    let (lowest, highest) = a.stream_budget;
+    if let Some(budget) = values
+        .get("stream_budget_mb")
+        .and_then(|v| v.parse::<u32>().ok())
+        .filter(|v| *v > 0 && (lowest..=highest).contains(v))
+    {
+        args.push("--stream-budget".into());
+        args.push(budget.to_string());
+    }
+    if !title_args.is_empty() {
+        args.push("--".into());
+        args.extend(title_args);
+    }
+    args
+}
+
+/// Variables the runtime starts with: its data and cache folders, the project's start
+/// defaults, the vendor folders shipped beside the executable and the output size.
+fn start_environment(
+    a: &Adapter,
+    values: &BTreeMap<String, String>,
+    data: &Path,
+    cache: &Path,
+    exe_dir: &Path,
+) -> Vec<(String, String)> {
+    let mut env = vec![
+        (format!("{}_DATA_DIR", a.prefix), data.display().to_string()),
+        (
+            format!("{}_CACHE_DIR", a.prefix),
+            cache.display().to_string(),
+        ),
+    ];
+    env.extend(
+        a.start_env
+            .iter()
+            .map(|(name, value)| ((*name).to_string(), (*value).to_string())),
+    );
+    for (name, folder) in a.env_dirs {
+        let path = exe_dir.join(folder);
+        if path.is_dir() {
+            env.push(((*name).to_string(), path.display().to_string()));
+        }
+    }
+    if let Some(resolution) = values
+        .get("resolution")
+        .filter(|r| !matches!(r.as_str(), "native" | "game"))
+    {
+        env.push((format!("{}_RESOLUTION", a.prefix), resolution.clone()));
+    }
+    env
+}
+
 pub fn plan(
     state: &StateManager,
     game: &GameEntry,
@@ -728,51 +867,17 @@ pub fn plan(
         );
     }
 
-    let mut args = vec![
-        "run".to_string(),
-        game.executable.clone(),
-        "--execute".to_string(),
-        "--console".to_string(),
-        values
-            .get("console_profile")
-            .filter(|v| matches!(v.as_str(), "series-s" | "series-x"))
-            .cloned()
-            .unwrap_or_else(|| "series-s".into()),
-    ];
-    if let Some(budget) = values
-        .get("stream_budget_mb")
-        .and_then(|v| v.parse::<u32>().ok())
-        .filter(|v| *v > 0)
-    {
-        args.push("--stream-budget".into());
-        args.push(budget.to_string());
-    }
-    let title_args = crate::library::split_arguments(&profile.arguments);
-    if !title_args.is_empty() {
-        args.push("--".into());
-        args.extend(title_args);
-    }
-
+    let args = start_arguments(
+        a,
+        &values,
+        &game.executable,
+        crate::library::split_arguments(&profile.arguments),
+    );
     let (data, cache) = runtime_dirs(base, &component.id);
     fs::create_dir_all(&data).map_err(|e| e.to_string())?;
     fs::create_dir_all(&cache).map_err(|e| e.to_string())?;
-    let mut env = vec![
-        ("LARP_DATA_DIR".to_string(), data.display().to_string()),
-        ("LARP_CACHE_DIR".to_string(), cache.display().to_string()),
-    ];
     let exe_dir = program.parent().unwrap_or(&directory).to_path_buf();
-    for (name, folder) in a.env_dirs {
-        let path = exe_dir.join(folder);
-        if path.is_dir() {
-            env.push(((*name).to_string(), path.display().to_string()));
-        }
-    }
-    if let Some(resolution) = values
-        .get("resolution")
-        .filter(|r| !matches!(r.as_str(), "native" | "game"))
-    {
-        env.push(("LARP_RESOLUTION".into(), resolution.clone()));
-    }
+    let env = start_environment(a, &values, &data, &cache, &exe_dir);
     Ok(Some(LaunchPlan {
         label: format!("{} {version}", component.name),
         program,
@@ -858,7 +963,7 @@ pub fn recommendation(
 pub fn existing_save_roots(base: &Path, title: &str, components: &[Component]) -> Vec<PathBuf> {
     let mut roots = Vec::new();
     if let Some(local) = std::env::var_os("LOCALAPPDATA").map(PathBuf::from) {
-        for name in ["larp", "darner", "victory"] {
+        for name in ["larp", "darner", "victory", "clancy"] {
             roots.push(local.join(name).join("data").join(title));
         }
     }
@@ -926,7 +1031,7 @@ pub(crate) fn view(state: &StateManager, entry_id: &str) -> Result<GraphicsView,
             let written_as = match p.id {
                 "console_profile" => vec!["--console".into()],
                 "stream_budget_mb" => vec!["--stream-budget".into()],
-                "resolution" => vec!["LARP_RESOLUTION".into()],
+                "resolution" => vec![format!("{}_RESOLUTION", a.map_or("LARP", |a| a.prefix))],
                 "frame_rate" => vec!["frame_rate".into()],
                 "frame_generation" | "frame_generation_factor" => {
                     vec!["frame_generator".into(), "frame_generation".into()]
@@ -1251,6 +1356,89 @@ mod tests {
         assert!(
             has(&lines, "frame_generator", "default") && has(&lines, "frame_generation", "default")
         );
+    }
+
+    #[test]
+    fn clancy_follows_its_own_keys_and_variables() {
+        let a = adapter("clancy").unwrap();
+        let values: BTreeMap<String, String> = [
+            ("upscaler", "dlss"),
+            ("window_mode", "windowed"),
+            ("ray_reconstruction", "on"),
+            ("amd_anti_lag", "on"),
+            ("object_density", "low"),
+            ("frame_rate", "144"),
+            ("frame_generation", "mvfg"),
+            ("frame_generation_factor", "6x"),
+            ("rt_local_shadows", "ultra"),
+            ("depth_of_field", "off"),
+            ("draw_distance", "ultra"),
+            ("console_profile", "series-x"),
+            ("stream_budget_mb", "1500"),
+            ("resolution", "2560x1440"),
+        ]
+        .into_iter()
+        .map(|(k, v)| (k.to_string(), v.to_string()))
+        .collect();
+        let has = |lines: &[(String, String)], key: &str, value: &str| {
+            lines.iter().any(|(k, v)| k == key && v == value)
+        };
+        let lines = ini_values(a, &values);
+        assert!(has(&lines, "upscaler", "dlss"));
+        assert!(has(&lines, "borderless", "off"));
+        assert!(has(&lines, "dlss_rr", "on"));
+        assert!(has(&lines, "antilag2", "on"));
+        assert!(has(&lines, "crowd_density", "50%") && has(&lines, "traffic_density", "50%"));
+        assert!(has(&lines, "frame_rate", "120"));
+        assert!(has(&lines, "frame_generator", "mvfg") && has(&lines, "frame_generation", "6x"));
+        assert!(has(&lines, "rt_local_shadows", "ultra"));
+        assert!(
+            !lines
+                .iter()
+                .any(|(k, _)| k == "depth_of_field" || k == "draw_scale"),
+            "not documented by Clancy"
+        );
+        let mut dense = values.clone();
+        dense.insert("object_density".into(), "ultra".into());
+        assert!(
+            !ini_values(a, &dense)
+                .iter()
+                .any(|(k, _)| k == "crowd_density"),
+            "Clancy offers nothing above 100%"
+        );
+
+        let args = start_arguments(a, &values, "G:\\game.exe", Vec::new());
+        assert_eq!(
+            args,
+            ["run", "G:\\game.exe", "--execute", "--console", "series-x"]
+        );
+        let mut safe = values.clone();
+        safe.insert("stream_budget_mb".into(), "3000".into());
+        assert!(start_arguments(a, &safe, "g.exe", Vec::new())
+            .ends_with(&["--stream-budget".into(), "3000".into()]));
+        let larp = start_arguments(adapter("larpcity").unwrap(), &values, "g.exe", Vec::new());
+        assert!(larp.ends_with(&["--stream-budget".into(), "1500".into()]));
+
+        let exe_dir = std::env::temp_dir().join(new_identifier());
+        fs::create_dir_all(exe_dir.join("fsr")).unwrap();
+        let env = start_environment(a, &values, Path::new("D"), Path::new("C"), &exe_dir);
+        let get = |name: &str| env.iter().find(|(k, _)| k == name).map(|(_, v)| v.as_str());
+        assert_eq!(get("CLANCY_DATA_DIR"), Some("D"));
+        assert_eq!(get("CLANCY_CACHE_DIR"), Some("C"));
+        assert_eq!(get("CLANCY_DISPLAY_SIZE"), Some("host"));
+        assert_eq!(get("CLANCY_RESOLUTION"), Some("2560x1440"));
+        assert!(get("CLANCY_FSR_PATH").is_some() && get("CLANCY_DLSS_PATH").is_none());
+        assert!(!env.iter().any(|(k, _)| k.starts_with("LARP_")));
+        let larp = start_environment(
+            adapter("minixs").unwrap(),
+            &values,
+            Path::new("D"),
+            Path::new("C"),
+            &exe_dir,
+        );
+        assert!(larp.iter().any(|(k, _)| k == "LARP_DATA_DIR"));
+        assert!(!larp.iter().any(|(k, _)| k.starts_with("CLANCY_")));
+        fs::remove_dir_all(exe_dir).unwrap();
     }
 
     #[test]

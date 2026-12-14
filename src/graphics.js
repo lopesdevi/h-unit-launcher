@@ -4,7 +4,7 @@ const graphics = { game: null, view: null, pending: false, draft: null };
 
 const value_labels = {
   "series-s": "Series S", "series-x": "Series X", native: "Nativa", game: "Padrão do jogo", off: "Desligado", on: "Ligado",
-  fsr: "FSR", dlss: "DLSS", xess: "XeSS", ultra_quality: "Ultra qualidade", quality: "Qualidade", balanced: "Equilibrado",
+  fsr: "FSR", dlss: "DLSS", xess: "XeSS", mvfg: "MVFG (da camada)", ultra_quality: "Ultra qualidade", quality: "Qualidade", balanced: "Equilibrado",
   performance: "Desempenho", ultra_performance: "Ultra desempenho", low: "Baixo", medium: "Médio", high: "Alto", ultra: "Ultra",
   boost: "Ligado + Boost", borderless: "Tela cheia sem bordas", windowed: "Janela", "2x": "2x", "3x": "3x", "4x": "4x", "5x": "5x", "6x": "6x",
 };
