@@ -20,7 +20,9 @@ pub struct Smbios {
 fn placeholder(text: &str) -> bool {
     let lower = text.trim().to_ascii_lowercase();
     lower.is_empty()
-        || lower.chars().all(|c| c == '0' || c == ' ' || c == '.' || c == '-')
+        || lower
+            .chars()
+            .all(|c| c == '0' || c == ' ' || c == '.' || c == '-')
         || [
             "default string",
             "to be filled by o.e.m.",
@@ -55,7 +57,10 @@ pub fn parse(raw: &[u8]) -> Smbios {
         let mut strings = Vec::new();
         let mut cursor = offset + formatted;
         loop {
-            let end = match table[cursor.min(table.len())..].iter().position(|b| *b == 0) {
+            let end = match table[cursor.min(table.len())..]
+                .iter()
+                .position(|b| *b == 0)
+            {
                 Some(position) => cursor + position,
                 None => table.len(),
             };
@@ -63,7 +68,11 @@ pub fn parse(raw: &[u8]) -> Smbios {
                 cursor += 1;
                 break;
             }
-            strings.push(String::from_utf8_lossy(&table[cursor..end]).trim().to_string());
+            strings.push(
+                String::from_utf8_lossy(&table[cursor..end])
+                    .trim()
+                    .to_string(),
+            );
             cursor = end + 1;
             if cursor >= table.len() {
                 break;
@@ -210,7 +219,10 @@ mod tests {
         raw.extend(table);
         let parsed = parse(&raw);
         assert_eq!(parsed.board_serial, None);
-        assert_eq!(identity(&parsed, Some("abc".into())).unwrap(), "machine:abc");
+        assert_eq!(
+            identity(&parsed, Some("abc".into())).unwrap(),
+            "machine:abc"
+        );
         assert_eq!(identity(&parsed, None), None);
         assert_eq!(parse(&[1, 2]), Smbios::default());
     }
@@ -221,7 +233,10 @@ mod tests {
     fn print_identity_sources() {
         let smbios = read_smbios().map(|raw| parse(&raw)).unwrap_or_default();
         let identity = identity(&smbios, machine_guid()).unwrap_or_default();
-        let kinds: Vec<&str> = identity.split(';').filter_map(|p| p.split(':').next()).collect();
+        let kinds: Vec<&str> = identity
+            .split(';')
+            .filter_map(|p| p.split(':').next())
+            .collect();
         println!("sources: {kinds:?}");
     }
 

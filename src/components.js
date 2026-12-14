@@ -19,6 +19,11 @@ async function load_components() {
     toast(error, "error");
   }
   if (["builds", "graphics", "home"].includes(state.view)) render();
+  else if (state.overview) {
+    build_rail();
+    render_inspector();
+    update_titlebar_status();
+  }
 }
 
 function bytes_text(bytes) {

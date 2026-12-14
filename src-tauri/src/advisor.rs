@@ -102,7 +102,8 @@ const analysis_file: &str = "ai-analysis.json";
 
 /// The AI analysis this PC already received, kept for offline display.
 pub fn stored_analysis(base: &Path) -> Option<Analysis> {
-    let mut analysis: Analysis = serde_json::from_slice(&std::fs::read(base.join(analysis_file)).ok()?).ok()?;
+    let mut analysis: Analysis =
+        serde_json::from_slice(&std::fs::read(base.join(analysis_file)).ok()?).ok()?;
     analysis.source = "ai".into();
     analysis.reused = true;
     Some(analysis)
@@ -747,7 +748,10 @@ pub async fn analyze_with_proxy(
         return Err("Limite diário de análises atingido no servidor. Tente amanhã.".to_string());
     }
     if status == reqwest::StatusCode::CONFLICT {
-        return Err("A análise deste PC está em andamento em outra janela. Tente em alguns minutos.".to_string());
+        return Err(
+            "A análise deste PC está em andamento em outra janela. Tente em alguns minutos."
+                .to_string(),
+        );
     }
     if !status.is_success() {
         return Err(format!("O proxy da IA respondeu HTTP {}.", status.as_u16()));

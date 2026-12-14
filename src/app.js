@@ -5,38 +5,18 @@ const app_window = window.__TAURI__.window.getCurrentWindow();
 
 const history_length = 90;
 
-const icons = {
-  home: '<path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9.5h13V10"/>',
-  library: '<rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>',
-  optimizer: '<path d="M4 7h9M19 7h1M4 17h3M13 17h7"/><circle cx="16" cy="7" r="2.5"/><circle cx="10" cy="17" r="2.5"/>',
-  performance: '<path d="M3 12h4l3-8 4 16 3-8h4"/>',
-  diagnostics: '<path d="M12 3 5 6v5.5c0 4.2 2.9 7.7 7 9 4.1-1.3 7-4.8 7-9V6z"/><path d="m9 12 2.2 2.2L15.2 10"/>',
-  assistant: '<path d="M12 3.5 13.8 9l5.7 1.5-5.7 1.5L12 17.5 10.2 12 4.5 10.5 10.2 9z"/><path d="M18.5 16v4M16.5 18h4"/>',
-  about: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.6v.4"/>',
-  play: '<path d="M8 5.5v13l11-6.5z" fill="currentColor" stroke="none"/>',
-  stop: '<rect x="6.5" y="6.5" width="11" height="11" rx="2" fill="currentColor" stroke="none"/>',
-  plus: '<path d="M12 5v14M5 12h14"/>',
-  back: '<path d="M19 12H5M11 6l-6 6 6 6"/>',
-  search: '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>',
-  folder: '<path d="M3.5 7.5v10a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2H12L10 5.5H5.5a2 2 0 0 0-2 2z"/>',
-  gpu: '<rect x="2.5" y="6.5" width="19" height="11" rx="2"/><circle cx="9" cy="12" r="2.6"/><path d="M15 10h3M15 14h3M6 17.5v2M10 17.5v2"/>',
-  cpu: '<rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9.5" y="9.5" width="5" height="5" rx="1"/><path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/>',
-  memory: '<rect x="2.5" y="7" width="19" height="9" rx="1.5"/><path d="M6.5 10v3M10.2 10v3M13.8 10v3M17.5 10v3M5 16v2.5M9.5 16v2.5M14.5 16v2.5M19 16v2.5"/>',
-  display: '<rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M9 20h6M12 16.5V20"/>',
-  chat: '<path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5h-6l-4.5 3.5v-3.5H5A1.5 1.5 0 0 1 3.5 15V7A1.5 1.5 0 0 1 5 5.5z"/>',
-  code: '<path d="m8.5 7.5-5 4.5 5 4.5M15.5 7.5l5 4.5-5 4.5"/>',
-  download: '<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/>',
-  refresh: '<path d="M19.5 12a7.5 7.5 0 1 1-2.4-5.5"/><path d="M19.8 4.5v4.2h-4.2"/>',
-  check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
-  alert: '<path d="M12 7.5v6M12 16.6v.4"/>',
-  image: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m5 18 5-5 3.5 3.5 2.5-2.5 3.5 3.5"/>',
-  info: '<path d="M12 11v5.5M12 7.6v.4"/>',
-};
-
-icons.builds=icons.cpu;
-icons.saves=icons.folder;
-icons.presets=icons.gpu;
-icons.graphics=icons.display;
+// Semantic names used by the interface, drawn with Lucide (src/icons.js).
+const icons = Object.fromEntries(Object.entries({
+  home: "house", library: "layout-grid", builds: "boxes", graphics: "sliders-horizontal", presets: "layers", assistant: "sparkles",
+  saves: "hard-drive", optimizer: "gauge", performance: "activity", diagnostics: "shield-check", about: "settings",
+  play: "play", stop: "square", plus: "plus", back: "arrow-left", search: "search", folder: "folder-open", gpu: "microchip",
+  cpu: "cpu", memory: "memory-stick", display: "monitor", chat: "message-square", code: "code", download: "download",
+  refresh: "refresh-cw", check: "check", alert: "triangle-alert", image: "image", info: "info", hash: "hash",
+  temperature: "thermometer", clock: "clock", trash: "trash-2", rollback: "rotate-ccw", external: "external-link",
+  close: "x", minimize: "minus", maximize: "square", ok: "circle-check", error: "circle-x", warning: "circle-alert", update: "circle-arrow-up", power: "power",
+  panel: "panel-right", game: "gamepad-2", device: "fingerprint", history: "history", lock: "lock", wrench: "wrench",
+  package: "package", list: "list", timer: "timer", zap: "zap", server: "server",
+}).map(([key, name]) => [key, lucide[name]]));
 const views = [
   ["home", "Início"],
   ["library", "Biblioteca"],
@@ -196,12 +176,6 @@ function selected_game() {
   return game_by_id(state.selected_game);
 }
 
-function name_hue(name) {
-  let hash = 0;
-  for (const character of name) hash = (hash * 31 + character.codePointAt(0)) % 360;
-  return hash;
-}
-
 function initials(name) {
   const words = name.trim().split(/\s+/).filter(Boolean);
   return (words.length > 1 ? words[0][0] + words[1][0] : name.trim().slice(0, 2)).toUpperCase();
@@ -209,9 +183,7 @@ function initials(name) {
 
 function cover_background(game) {
   const image = state.covers[game.id];
-  if (image) return `url("${image}")`;
-  const hue = name_hue(game.name);
-  return `linear-gradient(150deg, hsl(${hue} 62% 34%), hsl(${(hue + 48) % 360} 58% 14%))`;
+  return image ? `url("${image}")` : "none";
 }
 
 function cover(game, class_name = "") {
@@ -312,16 +284,6 @@ function update_session() {
   const sample = state.sample;
   const usage = sample && sample.process_memory_mb !== null ? `${memory_amount(sample.process_memory_mb)} de RAM, ${Math.round(sample.process_cpu_percent ?? 0)}% de CPU` : "medindo";
   container.replaceChildren(h("span", { class: "session-dot" }), h("span", { class: "session-name" }, game?.name ?? "Jogo"), h("span", {}, `${duration(elapsed)} em jogo, ${usage}`), button("Encerrar", stop_running_game, { kind: "ghost", size: "small", icon: "stop" }));
-}
-
-function build_rail() {
-  document.getElementById("rail-items").replaceChildren(
-    ...views.map(([id, title]) => {
-      const pending = id === "diagnostics" ? state.checks.filter((check) => check.level === "error" || check.level === "warning").length : 0;
-      return h("button", { class: "rail-item", "data-view": id, "aria-current": state.view === id ? "page" : null, onclick: () => navigate(id) }, icon(id), h("span", {}, title), pending > 0 && h("span", { class: "rail-count", title: `${pending} itens pedem atenção` }, pending));
-    }),
-  );
-  document.getElementById("rail-foot").replaceChildren(button("Comunidade no Discord", () => call("open_link", { key: "discord" }), { icon: "chat" }), h("div", { class: "rail-version" }, state.overview ? `Versão ${state.overview.version}` : ""));
 }
 
 function navigate(view) {
@@ -1176,6 +1138,8 @@ function render() {
   const content = renderers[state.view]();
   document.getElementById("view").replaceChildren(...[content].flat(Infinity).filter(Boolean));
   draw_charts();
+  render_inspector();
+  update_titlebar_status();
 }
 
 async function load_system_data() {
@@ -1195,6 +1159,7 @@ function on_sample(sample) {
   push_history("memory", sample.memory_total_mb ? (sample.memory_used_mb / sample.memory_total_mb) * 100 : 0);
   push_history("vram", sample.vram_used_mb !== null && sample.vram_total_mb ? (sample.vram_used_mb / sample.vram_total_mb) * 100 : 0);
   update_statusbar();
+  update_inspector();
   draw_charts();
 }
 
@@ -1217,12 +1182,6 @@ async function on_exit(report) {
   }
   update_session();
   render();
-}
-
-function bind_window_controls() {
-  document.getElementById("window-minimize").addEventListener("click", () => app_window.minimize());
-  document.getElementById("window-maximize").addEventListener("click", () => app_window.toggleMaximize());
-  document.getElementById("window-close").addEventListener("click", () => app_window.close());
 }
 
 async function start() {

@@ -1,5 +1,12 @@
 # H-Unit Launcher
 
+## 0.5.0 • 14/12/2026
+
+- Novo visual: tema escuro tático com bordas de 1 px, sem gradientes, fonte monoespaçada para dados técnicos e ícones Lucide em toda a interface.
+- Layout responsivo: sidebar agrupada, inspetor lateral com GPU, VRAM, CPU, RAM, runtime ativo, última sessão e recomendação; aproveitamento total da largura de 1080p a ultrawide e modo compacto com sidebar de ícones.
+- Análise por IA limitada a uma por PC, vinculada a um identificador de hardware anônimo; reinstalar devolve a mesma análise sem nova consulta.
+- README reescrito; documentos internos fora do repositório público.
+
 ## 0.4.0 • 14/12/2026 • Validação local
 
 - Gerenciador de componentes para VODKA, VODKA RDNA, LarpCity (NVIDIA, AMD e Arc), Larp AMD e MiniXS: download do GitHub Releases com SHA-256, extração com hash por arquivo, versões lado a lado, rollback, verificação de integridade, importação local e histórico.

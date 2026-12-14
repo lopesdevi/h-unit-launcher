@@ -14,7 +14,7 @@ class Element {
 const document = { createElement: (t) => new Element(t), createTextNode: (text) => ({ text }), createElementNS: (_, t) => new Element(t), documentElement: {} };
 const storage = new Map();
 const window = { __TAURI__: { core: {}, event: {}, window: { getCurrentWindow: () => ({}) } }, localStorage: { getItem: (k) => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, v) } };
-const files = ["src/i18n.js", "src/studio.js", "src/components.js", "src/graphics.js"];
+const files = ["src/icons.js", "src/i18n.js", "src/studio.js", "src/components.js", "src/graphics.js", "src/shell.js"];
 const source = files.map((f) => readFileSync(f, "utf8")).join("\n") + "\n" + readFileSync("src/app.js", "utf8").split("start().catch")[0];
 
 function load(language = "pt-BR") {

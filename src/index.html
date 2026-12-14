@@ -7,16 +7,19 @@
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
-    <div class="window">
+    <div class="window" id="window">
       <header class="titlebar" data-tauri-drag-region>
         <div class="titlebar-brand">
-          <img src="assets/symbol.png" width="23" height="23" alt="" />
-          <span>H-Unit Launcher</span>
+          <img src="assets/symbol.png" width="18" height="18" alt="" />
+          <span>H-Unit</span>
+          <span class="titlebar-crumb" id="crumb"></span>
         </div>
+        <div class="titlebar-status" id="titlebar-status" data-tauri-drag-region></div>
         <div class="window-controls">
-          <button id="window-minimize" aria-label="Minimizar"><svg viewBox="0 0 12 12"><path d="M2 6h8" /></svg></button>
-          <button id="window-maximize" aria-label="Maximizar"><svg viewBox="0 0 12 12"><rect x="2.5" y="2.5" width="7" height="7" rx="1" /></svg></button>
-          <button id="window-close" class="close" aria-label="Fechar"><svg viewBox="0 0 12 12"><path d="m2.5 2.5 7 7M9.5 2.5l-7 7" /></svg></button>
+          <button id="inspector-toggle" aria-label="Painel de sistema" aria-pressed="false"></button>
+          <button id="window-minimize" aria-label="Minimizar"></button>
+          <button id="window-maximize" aria-label="Maximizar"></button>
+          <button id="window-close" class="close" aria-label="Fechar"></button>
         </div>
       </header>
       <div class="shell">
@@ -27,14 +30,17 @@
         <main>
           <section class="view" id="view" tabindex="-1"></section>
         </main>
+        <aside class="inspector" id="inspector" aria-label="Sistema e runtime"></aside>
       </div>
       <footer class="statusbar" id="statusbar" aria-label="Uso do sistema agora"></footer>
     </div>
     <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+    <script src="icons.js"></script>
     <script src="i18n.js"></script>
     <script src="studio.js"></script>
     <script src="components.js"></script>
     <script src="graphics.js"></script>
+    <script src="shell.js"></script>
     <script src="app.js"></script>
   </body>
 </html>
