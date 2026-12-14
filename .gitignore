@@ -1,0 +1,17 @@
+node_modules/
+dist/
+src-tauri/target/
+src-tauri/gen/
+proxy/.wrangler/
+proxy/dist/
+*.key
+*.key.pub
+.env
+.env.*
+.dev.vars
+*.pem
+*.pfx
+artifacts/
+publish/
+published/
+sign.json

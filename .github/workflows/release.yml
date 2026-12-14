@@ -1,0 +1,74 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    name: Build, sign and publish
+    environment: release
+    runs-on: ${{ vars.AUTHENTICODE == 'true' && 'hunit-signing' || 'windows-latest' }}
+    env:
+      HUNIT_CATALOG_KEY: ${{ vars.HUNIT_CATALOG_KEY }}
+      HUNIT_PROXY_URL: ${{ vars.HUNIT_PROXY_URL }}
+      CARGO_TARGET_DIR: ${{ github.workspace }}\src-tauri\target
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check that the tag matches the app version
+        shell: pwsh
+        run: |
+          $version = (Select-String -Path src-tauri/Cargo.toml -Pattern '^version = "(.+)"' | Select-Object -First 1).Matches.Groups[1].Value
+          if ("v$version" -ne $env:GITHUB_REF_NAME) {
+            Write-Error "Tag does not match $version"
+            exit 1
+          }
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Install the Tauri CLI
+        run: npm ci
+
+      - name: Run backend tests
+        working-directory: src-tauri
+        run: cargo test --locked
+
+      - name: Build binaries and sign updater package
+        shell: pwsh
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          AUTHENTICODE: ${{ vars.AUTHENTICODE }}
+          CERT_HASH: ${{ vars.CERT_HASH }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (!$env:TAURI_SIGNING_PRIVATE_KEY) { throw 'Missing updater key' }
+          if ($env:AUTHENTICODE -eq 'true') {
+            if ($env:CERT_HASH -notmatch '^[a-fA-F0-9]{40}$') { throw 'Invalid thumbprint' }
+            @{bundle=@{windows=@{certificateThumbprint=$env:CERT_HASH;digestAlgorithm='sha256';timestampUrl='http://timestamp.digicert.com';tsp=$true}}} | ConvertTo-Json -Depth 5 | Set-Content sign.json
+            npm run build -- --config sign.json
+          } else { npm run build }
+          if ($LASTEXITCODE) {throw "Build failed"}
+      - name: Verify and create draft
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          AUTHENTICODE: ${{ vars.AUTHENTICODE }}
+          CERT_HASH: ${{ vars.CERT_HASH }}
+        shell: pwsh
+        run: ./scripts/package.ps1

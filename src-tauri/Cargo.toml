@@ -1,0 +1,53 @@
+[package]
+name = "h-unit-launcher"
+version = "0.3.1"
+description = "Game launcher and optimizer for Windows"
+license = "MIT"
+repository = "https://github.com/lopesdevi/h-unit-launcher"
+edition = "2021"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+sha2 = "0.11"
+ring = "0.17"
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+tauri-plugin-updater = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+zip = { version = "9.9", default-features = false, features = ["deflate"] }
+goblin = { version = "0.9", default-features = false, features = ["std", "pe32", "pe64"] }
+winreg = "0.55"
+num_cpus = "1"
+base64 = "0.22"
+
+[dependencies.windows]
+version = "0.61"
+features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Graphics_Dxgi",
+    "Win32_Graphics_Dxgi_Common",
+    "Win32_Graphics_Direct3D",
+    "Win32_Graphics_Direct3D12",
+    "Win32_Graphics_Gdi",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Performance",
+    "Win32_System_Power",
+    "Win32_System_ProcessStatus",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+]
+
+[dev-dependencies]
+minisign-verify = "0.3"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"
