@@ -1,123 +1,187 @@
 <div align="center">
 
-<img src="docs/assets/github.webp" width="100%" alt="H-Unit Launcher" />
+<img src="docs/assets/github.webp" width="100%" alt="H-Unit Launcher: Windows desktop launcher for D3D12 Xbox Series compatibility layers" />
 
 # H-Unit Launcher
 
-**Launcher, gerenciador de camadas de compatibilidade e otimizador para Windows.**<br />
-**Launcher, compatibility-layer manager and optimizer for Windows.**
+### Windows desktop launcher and runtime manager for Xbox Series / GDK D3D12 compatibility layers
 
-[![Release](https://img.shields.io/github/v/release/lopesdevi/h-unit-launcher?label=release&color=7c6cff)](https://github.com/lopesdevi/h-unit-launcher/releases/latest)
+Install, verify, configure and switch **VODKA, VODKA RDNA, LarpCity, Larp AMD and MiniXS** from one place.<br />
+Measured GPU compatibility · signed catalog · per-game graphics presets · DLSS / FSR / XeSS · low VRAM profiles · save backups.
+
+[![Latest release](https://img.shields.io/github/v/release/lopesdevi/h-unit-launcher?include_prereleases&label=release&color=7b6cf6)](https://github.com/lopesdevi/h-unit-launcher/releases)
+[![Downloads](https://img.shields.io/github/downloads/lopesdevi/h-unit-launcher/total?label=downloads&color=7b6cf6)](https://github.com/lopesdevi/h-unit-launcher/releases)
 [![CI](https://github.com/lopesdevi/h-unit-launcher/actions/workflows/ci.yml/badge.svg)](https://github.com/lopesdevi/h-unit-launcher/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-7c6cff)](LICENSE)
-[![Discord](https://img.shields.io/badge/Discord-entrar-5865F2?logo=discord&logoColor=white)](https://discord.gg/MdR9PNvuzJ)
+[![License: MIT](https://img.shields.io/badge/license-MIT-7b6cf6)](LICENSE)
+[![Platform: Windows 10/11 x64](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-2b3038)](#requirements)
+[![Discord](https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/MdR9PNvuzJ)
 
-[Português](#português) | [English](#english)
-
-[Validação 0.4.0](docs/VALIDACAO.md) · [Segurança](docs/SEGURANCA.md) · [Assinatura digital](docs/ASSINATURA.md) · [Publicação](docs/PUBLICACAO.md) · [Pesquisa das camadas](docs/research/compat-layers.md)
+**English** · [Português](#português)
 
 </div>
+
+> [!IMPORTANT]
+> **No game files. No component code.** H-Unit Launcher contains no game files, game code, game assets, saves or proprietary SDK binaries, and it does not bundle the compatibility layers it manages. Each layer is downloaded from its author's own GitHub release and checked against a pinned SHA-256 before anything is extracted. Vendor runtimes (Agility SDK, FidelityFX, DLSS, XeSS, SDL3) come from their official sources, with their license files. **You supply your own copy of the game.** This project is not affiliated with or endorsed by the game's developer or publisher, or by Microsoft, NVIDIA, AMD or Intel.
+
+---
+
+## Contents
+
+- [What it does](#what-it-does)
+- [Quick start](#quick-start)
+- [Requirements](#requirements)
+- [Supported compatibility layers](#supported-compatibility-layers)
+- [Memory profiles: Series S vs Series X](#memory-profiles-series-s-vs-series-x)
+- [Troubleshooting: exit codes](#troubleshooting-exit-codes)
+- [AI analysis and privacy](#ai-analysis-and-privacy)
+- [Security model](#security-model)
+- [Build from source](#build-from-source)
+- [Roadmap](#roadmap)
+- [Credits and upstream attribution](#credits-and-upstream-attribution)
+- [Português](#português)
+
+## What it does
+
+| | |
+|---|---|
+| **Runtime manager** | One-click install of Xbox Series to Windows D3D12 compatibility layers from GitHub Releases. Versions sit side by side, with activate, rollback, per-file SHA-256 integrity checks, local file import and a change history. |
+| **Measured compatibility** | Reads Direct3D 12 feature level, Shader Model, Resource Binding Tier, enhanced barriers, wave32 lanes, mesh shaders, DXR tier and x86-64-v3 / AVX2 from the D3D12 runtime, never from the GPU's marketing name. Detects virtual machines, cloud instances and hybrid laptops. |
+| **Graphics presets** | Ultra Performance, Performance, Balanced, Quality, Ultra Quality, Low VRAM, Low RAM, Low Latency and Cloud Gaming, plus memory profiles for **4 GB to 64 GB of VRAM**. |
+| **Per-runtime adapters** | Writes only the `settings.ini` keys each project documents (upscaler, upscaler mode, frame generation, Reflex, frame rate, texture detail, draw scale…) with exact per-layer values. Backup first, read-back check after, one-click restore. |
+| **Upscaling and frame generation** | DLSS on GeForce RTX, FSR and XeSS where supported; DLSS Frame Generation and FSR Frame Generation only where the layer and the GPU allow it. |
+| **Isolated data** | Each layer gets its own `LARP_DATA_DIR` and `LARP_CACHE_DIR`, so runtimes never overwrite each other's saves, settings or shader caches. |
+| **Save library** | Progress categories, backup before every restore, import of saves found in known runtime folders (`saves` and `storage` together), ZIP export with path-traversal protection. |
+| **Windows optimization** | Power plan, Game Mode, background recording, dedicated GPU and hardware-accelerated GPU scheduling. Each tweak shows current state, change, benefit and side effects, and can be reverted. |
+| **Performance and diagnostics** | CPU, GPU, RAM, VRAM and effective CPU clock. NVIDIA sensors through `nvidia-smi`. FPS, frametime and 1% low through Intel PresentMon. Runtime exit codes explained with a confidence level, and a technical report without personal data. |
+
+## Quick start
+
+1. **Download** `H-Unit.Launcher_x.y.z_x64-setup.exe` (installer) or `H-Unit.Launcher.exe` (portable) from [Releases](https://github.com/lopesdevi/h-unit-launcher/releases) and compare its hash with `SHA256SUMS.txt`.
+2. **Add your game**: in **Library**, choose your own copy's `game_scarlett_master.exe`.
+3. **Install a runtime**: open **Builds and components**, check the measured compatibility and install the recommended layer. Required runtimes such as the Agility SDK come with it.
+4. **Apply and play**: in **Graphics settings**, bind the game to the runtime, apply the recommended preset and press **Play**.
+
+## Requirements
+
+- Windows 10 or 11, 64-bit, with Microsoft Edge WebView2 (preinstalled on Windows 11; the installer adds it on Windows 10).
+- A Direct3D 12 GPU that meets the chosen layer's requirements. The launcher checks them for you. Most layers need Shader Model 6.6, mesh shaders and DXR; VODKA also needs enhanced barriers, Resource Binding Tier 3, 32-lane waves and an x86-64-v3 CPU.
+- Your own copy of the game.
+
+## Supported compatibility layers
+
+| Layer | Upstream | NVIDIA | AMD | Intel Arc | Package | Notes |
+|---|---|---|---|---|---|---|
+| **VODKA** | [skuza-oss/vodka](https://github.com/skuza-oss/vodka) | Tested | Experimental (RDNA 2+) | Unverified | ZIP + Agility SDK | DLSS, FSR, XeSS; frame generation up to 4x |
+| **VODKA RDNA** | [VGLALALA/vodka-rdna](https://github.com/VGLALALA/vodka-rdna) | — | Experimental (tested on RX 7900 XTX) | — | ZIP + Agility SDK | Radeon-focused VODKA fork; use FSR |
+| **LarpCity** | [larpcity/larp](https://github.com/larpcity/larp) | Tested | Separate AMD channel | Separate Arc channel (B-series) | FULL ZIP | Agility SDK, DLSS and FSR included; frame generation up to 6x |
+| **Larp AMD** | [iceboerg00/larp-amd](https://github.com/iceboerg00/larp-amd) | Works | Tested (RX 6000/7000/9000) | Works | FULL ZIP | Anti-Lag 2; frame generation up to 6x |
+| **MiniXS** | [Androtim/MiniXS](https://github.com/Androtim/MiniXS) | Supported | Supported | Unverified | Single EXE + Agility SDK | Lowest RAM and VRAM footprint focus; ray tracing optional |
+
+Support levels repeat each project's own documentation. The launcher's compatibility check combines them with what your GPU reports.
+
+## Memory profiles: Series S vs Series X
+
+| VRAM | Console profile | Stream budget | Source |
+|---|---|---|---|
+| 4 GB | Series S, textures 2 levels down | automatic | Below every documented minimum; may not start |
+| 6 GB | Series S, textures 2 levels down | automatic (LarpCity floor: 2400 MB) | LarpCity, MiniXS, VODKA |
+| 8 GB | Series S | automatic (≈2400–2730 MB) | LarpCity, VODKA |
+| 10 GB | Series S | 2500 MB (marked unverified upstream) | LarpCity, MiniXS |
+| 12 GB | Series S, or Series X with a 3000 MB budget (Larp AMD recommends Series X from 12 GB) | automatic / 3000 MB | LarpCity, Larp AMD |
+| 16–32 GB | Series X | default | LarpCity, MiniXS |
+| 48–64 GB+ | Series X | default | Above the upstream tables; same values as 32 GB |
+
+## Troubleshooting: exit codes
+
+| Exit code | Hex | What it means | What to do |
+|---|---|---|---|
+| `78` | `0x0000004E` | The runtime rejected the GPU: no `SV_Barycentrics`, mesh shaders (SM 6.6) or DXR | Check **Builds and components → Compatibility**; RX 5000, Vega and GTX 10 are unsupported |
+| `-2005270523` | `0x887A0005` | GPU device removed right after the loading screen (NVIDIA) | From an administrator PowerShell, run `larp.exe nv-profile --mb 2048` (`--mb 1024` on 8–10 GB cards); use Series S and an automatic stream budget on 8 GB |
+| `-1073740791` | `0xC0000409` | `WaterTarget: no host copy` in the log: wrong GPU or out of VRAM | Force the dedicated GPU (profile → GPU) and use Series S |
+| `-1073741819` | `0xC0000005` | AMD RX 9000: fault in `amdxc64.dll` while compiling shaders | Update the runtime and clear its cache |
+| `-2147483645` | `0x80000003` | Manual stream budget set too low | Set the stream budget back to automatic |
+| `-2005270522` | `0x887A0006` | VODKA RDNA hang after 5–15 minutes | Fixed in VODKA RDNA 1.4.1-pre.1, according to its release notes |
+
+**Diagnostics** shows the same explanations after a crash, with the faulting module when Windows recorded it.
+
+## AI analysis and privacy
+
+An optional analysis with **Claude Haiku 5.5** picks a runtime, a preset and settings, but only from identifiers the launcher sends. The answer is validated by the proxy and again by the launcher, then clamped to the measured hardware. The request contains only GPU vendor, family and measured capabilities, VRAM, driver, CPU cores and AVX2, RAM, display and machine type. The proxy replaces device names with fixed codes before the model sees them. User names, paths, game names and files are never sent. The Anthropic API key lives only in the Cloudflare Worker. Each installation gets its own token after a proof-of-work challenge, with per-token, per-IP and global daily limits. Without the proxy, deterministic local rules give the recommendation.
+
+## Security model
+
+- **Signed catalog** (Ed25519) lists every authorized source, release, SHA-256, size, file count and unpacked size. It is checked against the GitHub API and the real ZIP central directory in CI.
+- **Downloads** go only to GitHub release hosts, nuget.org and commit-pinned GitHub raw files. Size is exact and SHA-256 is checked while streaming; a mismatch deletes the file.
+- **Extraction** rejects links, `..`, reserved Windows names and alternate data streams, enforces limits, and stages into a temporary folder before an atomic rename.
+- **Nothing downloaded runs at install time.** The runtime's executable hash is checked again before every launch.
+- **Release pipeline** signs with Authenticode inside the Tauri bundler, then signs the updater package over the final installer and creates a draft for human review.
+- **AI analysis runs once per PC**: the proxy keeps the first answer for a hardware-bound device ID and returns it again instead of calling the model, even after a reinstall.
+
+## Build from source
+
+Requirements: [Rust](https://rustup.rs) stable, [Node.js](https://nodejs.org) LTS, and [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) with the C++ workload and Windows SDK.
+
+```powershell
+git clone https://github.com/lopesdevi/h-unit-launcher.git
+cd h-unit-launcher
+npm ci
+npm run dev                                                 # development window
+npm run build -- --config src-tauri/tauri.local.conf.json   # installer without updater signing
+```
+
+Tests:
+
+```powershell
+cargo test --manifest-path src-tauri/Cargo.toml
+node --test scripts/ui.test.mjs proxy/test.mjs
+node scripts/catalog.mjs --check-downloads
+node scripts/proxy-contract.mjs
+```
+
+Refresh the runtime catalog from upstream releases with `node scripts/catalog-sync.mjs --write`.
+
+| Path | Contents |
+|---|---|
+| `src/` | Interface (HTML, CSS, JavaScript; no build step) |
+| `src-tauri/` | Rust backend: hardware probe, components, adapters, presets, saves, monitor |
+| `catalog/` | Signed runtime catalog and sync sources |
+| `proxy/` | Cloudflare Worker for the AI analysis |
+| `scripts/` | Catalog, signing, packaging and test tools |
+| `docs/` | Images used by this README |
+
+## Roadmap
+
+- Easy Setup: point at the game folder, get the runtime, preset and saves configured in four steps.
+- Optional upstream channel: newer releases straight from each author, verified against `SHA256SUMS.txt` and the GitHub digest.
+- Keyed locale files (pt-BR, en, es) with automatic system-language detection.
+
+## Credits and upstream attribution
+
+H-Unit Launcher only manages these projects; every credit belongs to their authors.
+
+- **VODKA** by skuza: [skuza-oss/vodka](https://github.com/skuza-oss/vodka), GPL-3.0-or-later
+- **VODKA RDNA** by VGLALALA: [VGLALALA/vodka-rdna](https://github.com/VGLALALA/vodka-rdna), GPL-3.0-or-later
+- **LarpCity**: [larpcity/larp](https://github.com/larpcity/larp), GPL-3.0-or-later; based on VIctory and CNF's original `larp`
+- **Larp AMD** by iceboerg00: [iceboerg00/larp-amd](https://github.com/iceboerg00/larp-amd), GPL-3.0-or-later
+- **MiniXS** by Androtim: [Androtim/MiniXS](https://github.com/Androtim/MiniXS), GPL-3.0-or-later
+- **Vendor runtimes**, downloaded from official sources with their licenses: Microsoft Direct3D 12 Agility SDK, AMD FidelityFX SDK, NVIDIA DLSS, Intel XeSS, SDL3
+- **Tools**: [Intel PresentMon](https://github.com/GameTechDev/PresentMon) (MIT), [Tauri](https://tauri.app), [Anthropic Claude](https://www.anthropic.com)
+
+The launcher itself is released under the [MIT License](LICENSE). It does not include code from the projects above.
 
 ---
 
 ## Português
 
-**0.4.0 • validação local, Windows x64**
+**Launcher para Windows que instala, verifica e configura camadas de compatibilidade D3D12 de títulos Xbox Series / GDK:** VODKA, VODKA RDNA, LarpCity, Larp AMD e MiniXS.
 
-O H-Unit Launcher organiza os jogos que você já tem e instala camadas de compatibilidade autorizadas direto das páginas de release dos autores. Ele detecta o que a sua GPU realmente suporta, recomenda componente e preset e aplica só as configurações que cada projeto documenta. Também guarda os seus saves e mostra o que o PC está fazendo durante o jogo.
+> **Sem arquivos do jogo e sem código dos componentes.** Cada camada é baixada da página de release do próprio autor e conferida por SHA-256 antes de extrair. Você fornece a sua própria cópia do jogo.
 
-Ele **não baixa nem distribui jogos**, não contorna proteções e não envia seus arquivos para lugar nenhum. Você fornece a sua própria cópia do jogo.
+**Início rápido**
 
-### Recursos
+1. Baixe o instalador ou o portátil em [Releases](https://github.com/lopesdevi/h-unit-launcher/releases) e confira o hash em `SHA256SUMS.txt`.
+2. Em **Biblioteca**, adicione o `game_scarlett_master.exe` da sua cópia.
+3. Em **Builds e componentes**, veja a compatibilidade medida da sua GPU e instale o componente recomendado.
+4. Em **Configurações gráficas**, vincule o jogo, aplique o preset recomendado e clique em **Jogar**.
 
-| | |
-|---|---|
-| **Builds e componentes** | VODKA, VODKA RDNA, LarpCity (NVIDIA, AMD e Arc), Larp AMD e MiniXS, todos GPL-3.0-or-later e baixados do GitHub Releases dos autores. Antes de extrair, o SHA-256 é conferido com o catálogo. Instala versões lado a lado, com ativação, rollback, verificação de integridade, importação de arquivo local e histórico. |
-| **Dependências** | Agility SDK 1.620.2, FSR 2.4.0, DLSS 310.9.16, XeSS 3.0.2 e SDL3, das mesmas origens e hashes fixados pelo VODKA. |
-| **Compatibilidade** | Mede no runtime D3D12 o nível de recursos, Shader Model, binding tier, enhanced barriers, waves de 32, mesh shaders, DXR e x86-64-v3. Também identifica máquina virtual e nuvem. A decisão não usa o nome comercial da GPU. |
-| **Configurações gráficas** | Grava só as chaves documentadas de cada camada no `settings.ini`. Antes guarda cópia do arquivo, depois confere o que foi gravado, e permite restaurar. Os perfis são por jogo, e dados e cache ficam isolados por componente. |
-| **Presets** | Ultra Performance a Cloud Gaming, mais perfis de memória de 4 a 64 GB baseados nas tabelas dos próprios projetos. |
-| **Análise por IA** | Claude Haiku 5.5 escolhe só entre os identificadores que o launcher envia. A resposta é validada duas vezes. Sem a IA, valem as regras locais determinísticas. |
-| **Saves** | Categorias de progresso, backup antes de restaurar, importação de saves existentes, exportação, checksum, compatibilidade por versão e proteção contra caminhos inseguros em ZIP. |
-| **Otimização** | Plano de energia, Modo de Jogo, gravação em segundo plano, GPU dedicada e HAGS. Cada ajuste mostra estado atual, alteração, benefício e efeitos colaterais, e é reversível. |
-| **Desempenho e diagnóstico** | CPU, GPU, RAM, VRAM, clock efetivo da CPU e sensores NVIDIA. FPS e 1% low vêm do PresentMon. O diagnóstico interpreta códigos de saída documentados pelas camadas e exporta um relatório sem dados pessoais. |
-
-### Instalação
-
-Depois da publicação oficial:
-
-1. Abra a página de [versões](https://github.com/lopesdevi/h-unit-launcher/releases/latest).
-2. Baixe `H-Unit.Launcher_x.y.z_x64-setup.exe` (instalador) ou `H-Unit.Launcher.exe` (portátil).
-3. Compare o SHA-256 com `SHA256SUMS.txt` e execute. O instalador é por usuário e não pede administrador.
-
-Requisitos: Windows 10 ou 11 de 64 bits e WebView2 (já incluso no Windows 11; o instalador baixa no Windows 10).
-
-> A versão 0.4.0 local não tem Authenticode. Veja [Assinatura digital](docs/ASSINATURA.md).
-
-### Fluxo de uso
-
-1. Em **Biblioteca**, adicione o executável do jogo que você já tem (por exemplo `game_scarlett_master.exe`).
-2. Em **Builds e componentes**, veja a compatibilidade medida e instale o componente recomendado.
-3. Em **Configurações gráficas**, escolha o componente do jogo e aplique a recomendação ou um preset.
-4. Opcional: rode a **Análise por IA**, importe saves existentes e aplique ajustes em **Otimização**.
-5. Clique em **Jogar**. O monitor registra a sessão, e o **Diagnóstico** explica um eventual fechamento.
-
-### Privacidade da IA
-
-A análise roda só com o seu consentimento. A mensagem enviada tem fabricante, família e capacidades medidas da GPU, além de VRAM, driver, núcleos e AVX2 da CPU, RAM, tela, tipo de máquina e a lista de componentes e presets permitidos. O proxy troca os nomes de GPU e CPU por códigos fixos antes da consulta ao modelo. Nomes de usuário, caminhos, jogos e arquivos nunca são enviados. A chave da Anthropic fica só no proxy.
-
-### Compilar
-
-Requisitos: [Rust](https://rustup.rs), [Node.js](https://nodejs.org) LTS e [Build Tools do Visual Studio](https://visualstudio.microsoft.com/visual-cpp-build-tools/) com C++.
-
-```bash
-npm ci
-npm run dev
-```
-
-Instalador local sem assinatura do atualizador:
-
-```bash
-npm run build -- --config src-tauri/tauri.local.conf.json
-```
-
-Testes: `cargo test --manifest-path src-tauri/Cargo.toml`, `node --test scripts/ui.test.mjs proxy/test.mjs`, `node scripts/catalog.mjs` e `node scripts/proxy-contract.mjs`. Veja a lista completa em [Validação](docs/VALIDACAO.md).
-
-### Estrutura
-
-```
-src/            interface (HTML, CSS e JavaScript, sem etapa de build)
-src-tauri/      backend em Rust: hardware, componentes, adaptadores, presets, saves, monitor
-catalog/        catálogo assinado (componentes, dependências, presets) e fontes de sincronização
-proxy/          Cloudflare Worker que conversa com a API da Anthropic
-scripts/        catálogo, assinatura, empacotamento e testes
-.github/        CI, release, deploy do proxy e publicação do catálogo
-```
-
-### Licença
-
-[MIT](LICENSE). Os componentes gerenciados mantêm as próprias licenças (GPL-3.0-or-later). As dependências de fornecedores (Microsoft, AMD, NVIDIA, Intel e SDL) são baixadas das origens oficiais com os arquivos de licença junto.
-
----
-
-## English
-
-**0.4.0 • local validation build, Windows x64**
-
-H-Unit Launcher keeps the games you already own in one place and installs authorized compatibility layers straight from their authors' release pages. It measures what your GPU really supports, recommends a component and preset, and applies only the settings each project documents. It also backs up your saves and shows what your PC is doing while you play.
-
-It **does not download or distribute games**, does not bypass protections and does not upload your files. You supply your own copy of the game.
-
-### Features
-
-- **Builds and components:** VODKA, VODKA RDNA, LarpCity (NVIDIA, AMD and Arc), Larp AMD and MiniXS, all GPL-3.0-or-later, fetched from the authors' GitHub Releases with SHA-256 checks. Versions sit side by side with rollback, integrity checks, local import and history.
-- **Dependencies:** Agility SDK, FSR, DLSS, XeSS and SDL3, pinned to the same sources and hashes VODKA uses.
-- **Compatibility:** Direct3D 12 feature level, Shader Model, binding tier, enhanced barriers, wave32, mesh shaders, DXR and x86-64-v3, all measured by the D3D12 runtime instead of guessed from the GPU name.
-- **Graphics settings:** only documented `settings.ini` keys are written, with a backup, read-back verification and restore. Profiles are per game, and data and cache are isolated per component.
-- **Presets:** Ultra Performance to Cloud Gaming, plus memory profiles from 4 to 64 GB based on the projects' own tables.
-- **AI analysis:** Claude Haiku 5.5 picks only from identifiers the launcher sends, and the answer is validated twice. Deterministic local rules apply when the AI is unavailable.
-- **Saves, optimization, performance and diagnostics:** all reversible or read-only, with explanations.
-
-Build with `npm ci` and `npm run build -- --config src-tauri/tauri.local.conf.json`. The interface ships in Brazilian Portuguese and English; set the language under **Configurações → Idioma**. The English translation covers navigation and the main screens. See [Validation](docs/VALIDACAO.md), [Security](docs/SEGURANCA.md) and [Code signing](docs/ASSINATURA.md).
-
-License: [MIT](LICENSE). Managed components keep their own licenses.
+As tabelas de [camadas suportadas](#supported-compatibility-layers), [perfis de memória](#memory-profiles-series-s-vs-series-x) e [códigos de saída](#troubleshooting-exit-codes) acima valem para as duas línguas. A interface do launcher está disponível em português do Brasil e em inglês.

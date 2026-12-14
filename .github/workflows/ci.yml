@@ -58,6 +58,15 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Public files only (no internal docs, no secrets)
+        shell: bash
+        run: |
+          internal=$(git ls-files '*.md' | grep -v -x -e README.md -e CHANGELOG.md || true)
+          if [ -n "$internal" ]; then echo "Internal documents are tracked:"; echo "$internal"; exit 1; fi
+          if git grep -n -I -E 'BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY|minisign encrypted secret key|sk-ant-[A-Za-z0-9_-]{20,}' -- . ':!.github/workflows/ci.yml'; then
+            echo "Possible secret in the repository"; exit 1
+          fi
+
       - uses: actions/setup-node@v7
         with:
           node-version: lts/*

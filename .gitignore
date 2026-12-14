@@ -16,3 +16,15 @@ publish/
 published/
 sign.json
 .claude/
+
+# Development notes, plans, reports and research stay local and are never pushed.
+# Only these documents are public.
+*.md
+!/README.md
+!/CHANGELOG.md
+
+# Credentials and signing material
+*.p12
+*.cer
+*.crt
+ai-token.json
