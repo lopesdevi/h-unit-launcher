@@ -435,7 +435,16 @@ pub fn evaluate(c: &Component, hw: &HardwareProfile) -> Compatibility {
         "vendor",
         "Fabricante da GPU",
         "documentado pelo projeto".into(),
-        format!("{} · {}", gpu.name, vendor_level),
+        format!(
+            "{} · {}",
+            gpu.name,
+            match vendor_level {
+                "tested" => "testado pelo projeto",
+                "experimental" => "suporte experimental",
+                "unverified" => "não verificado pelo projeto",
+                _ => "sem suporte",
+            }
+        ),
         match vendor_level {
             "tested" => "ok",
             "unsupported" => "fail",
@@ -1348,7 +1357,7 @@ pub fn ranking(list: &[Component], hw: &HardwareProfile) -> Vec<Compatibility> {
     ranked
 }
 
-async fn inventory(state: &StateManager) -> Result<Inventory, String> {
+pub(crate) async fn inventory(state: &StateManager) -> Result<Inventory, String> {
     let catalog = crate::catalog::load(state.base_directory(), false).await?;
     let hardware = state.hardware();
     let compatibility = ranking(&catalog.components, &hardware);

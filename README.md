@@ -4,8 +4,8 @@
 
 # H-Unit Launcher
 
-**Launcher e otimizador de jogos para Windows.**<br />
-**Game launcher and optimizer for Windows.**
+**Launcher, gerenciador de camadas de compatibilidade e otimizador para Windows.**<br />
+**Launcher, compatibility-layer manager and optimizer for Windows.**
 
 [![Release](https://img.shields.io/github/v/release/lopesdevi/h-unit-launcher?label=release&color=7c6cff)](https://github.com/lopesdevi/h-unit-launcher/releases/latest)
 [![CI](https://github.com/lopesdevi/h-unit-launcher/actions/workflows/ci.yml/badge.svg)](https://github.com/lopesdevi/h-unit-launcher/actions/workflows/ci.yml)
@@ -14,272 +14,110 @@
 
 [Português](#português) | [English](#english)
 
-[Relatório e limites da versão 0.3.0](docs/VALIDACAO.md) · [Release guide](docs/PUBLICACAO.md)
+[Validação 0.4.0](docs/VALIDACAO.md) · [Segurança](docs/SEGURANCA.md) · [Assinatura digital](docs/ASSINATURA.md) · [Publicação](docs/PUBLICACAO.md) · [Pesquisa das camadas](docs/research/compat-layers.md)
 
 </div>
 
 ---
 
-![Apresentação do H-Unit Launcher](docs/assets/apresentacao.webp)
-
 ## Português
 
-**0.3.0 • Validação local para Windows x64**
+**0.4.0 • validação local, Windows x64**
 
-- Em **Configurações**, escolha a tela inicial ou reduza as animações. Em **Saves**, selecione um jogo para gerenciar os arquivos de progresso.
-- **PresentMon** é opcional. Escolha uma das duas versões verificadas em **Componentes**, baixe e ative para medir FPS, tempo entre apresentações e 1% low nos próximos jogos. Se a coleta falhar, o restante do monitor continua disponível.
-- O catálogo embarcado inclui presets e ferramentas. Ainda não há saves públicos verificados. A atualização remota depende de uma publicação assinada.
-- Em **Componentes**, importe executáveis locais confiáveis e confira o SHA-256 antes de alternar versões.
-- Em **Presets gráficos**, selecione jogo e perfil. O adaptador DXVK usa limites de FPS, VSync e fila para D3D10/11. Requer DXVK já instalado. Use **Reverter** para retornar à configuração anterior.
-- Na biblioteca, abra **Saves** para classificar e importar cópias de progresso. O launcher guarda uma cópia de segurança antes de restaurar.
-- Para gerar o instalador local sem assinatura use `npm run build -- --config src-tauri/tauri.local.conf.json`.
+O H-Unit Launcher organiza os jogos que você já tem e instala camadas de compatibilidade autorizadas direto das páginas de release dos autores. Ele detecta o que a sua GPU realmente suporta, recomenda componente e preset e aplica só as configurações que cada projeto documenta. Também guarda os seus saves e mostra o que o PC está fazendo durante o jogo.
 
-As capturas anteriores documentam a versão 0.1.0. Consulte o [relatório](docs/VALIDACAO.md) para ver o que foi testado.
-
-O H-Unit Launcher organiza os jogos que você já tem instalados, prepara o Windows para jogar e mostra o que está acontecendo com o seu PC enquanto o jogo roda. Você adiciona o executável, o launcher cuida do resto.
-
-Ele **não baixa nem distribui jogos**, não contorna proteções e não envia seus arquivos para lugar nenhum.
+Ele **não baixa nem distribui jogos**, não contorna proteções e não envia seus arquivos para lugar nenhum. Você fornece a sua própria cópia do jogo.
 
 ### Recursos
 
 | | |
 |---|---|
-| **Biblioteca** | Adicione qualquer `.exe`, escolha uma capa e inicie com um clique. |
-| **Perfis de inicialização** | Argumentos, variáveis de ambiente, prioridade do processo, GPU usada, otimizações de tela cheia e DPI, por jogo. |
-| **Detecção de hardware** | Placa de vídeo, VRAM, processador, RAM e tela, com consulta direta ao Direct3D 12 para mesh shaders e ray tracing. |
-| **Compatibilidade** | Lê as bibliotecas que o executável importa, aponta DLLs e runtimes faltando e compara os requisitos do jogo com o seu PC. |
-| **Otimização do Windows** | Plano de energia, Modo de Jogo, gravação em segundo plano, GPU dedicada e agendamento de GPU. Cada ajuste é aplicado só quando você pede e pode ser revertido. |
-| **Backup de saves** | Backup manual ou automático ao fechar o jogo, restauração com cópia de segurança, exportação e importação em `.zip`. |
-| **Monitor de desempenho** | CPU, GPU, RAM e VRAM ao vivo, com médias e picos de cada sessão. |
-| **Diagnóstico** | Explica por que o jogo fechou e mostra o módulo onde a falha aconteceu. |
-| **Assistente de IA** | Sugere uma configuração de partida a partir da ficha do seu hardware. Opcional. |
-| **Atualização automática** | O cliente verifica a assinatura e a versão do pacote. O canal público ainda precisa de validação. |
-
-<div align="center">
-<img src="docs/screenshots/jogo.png" width="410" alt="Página do jogo" />
-<img src="docs/screenshots/otimizacao.png" width="410" alt="Otimização do Windows" />
-<img src="docs/screenshots/desempenho.png" width="410" alt="Monitor de desempenho" />
-</div>
+| **Builds e componentes** | VODKA, VODKA RDNA, LarpCity (NVIDIA, AMD e Arc), Larp AMD e MiniXS, todos GPL-3.0-or-later e baixados do GitHub Releases dos autores. Antes de extrair, o SHA-256 é conferido com o catálogo. Instala versões lado a lado, com ativação, rollback, verificação de integridade, importação de arquivo local e histórico. |
+| **Dependências** | Agility SDK 1.620.2, FSR 2.4.0, DLSS 310.9.16, XeSS 3.0.2 e SDL3, das mesmas origens e hashes fixados pelo VODKA. |
+| **Compatibilidade** | Mede no runtime D3D12 o nível de recursos, Shader Model, binding tier, enhanced barriers, waves de 32, mesh shaders, DXR e x86-64-v3. Também identifica máquina virtual e nuvem. A decisão não usa o nome comercial da GPU. |
+| **Configurações gráficas** | Grava só as chaves documentadas de cada camada no `settings.ini`. Antes guarda cópia do arquivo, depois confere o que foi gravado, e permite restaurar. Os perfis são por jogo, e dados e cache ficam isolados por componente. |
+| **Presets** | Ultra Performance a Cloud Gaming, mais perfis de memória de 4 a 64 GB baseados nas tabelas dos próprios projetos. |
+| **Análise por IA** | Claude Haiku 5.5 escolhe só entre os identificadores que o launcher envia. A resposta é validada duas vezes. Sem a IA, valem as regras locais determinísticas. |
+| **Saves** | Categorias de progresso, backup antes de restaurar, importação de saves existentes, exportação, checksum, compatibilidade por versão e proteção contra caminhos inseguros em ZIP. |
+| **Otimização** | Plano de energia, Modo de Jogo, gravação em segundo plano, GPU dedicada e HAGS. Cada ajuste mostra estado atual, alteração, benefício e efeitos colaterais, e é reversível. |
+| **Desempenho e diagnóstico** | CPU, GPU, RAM, VRAM, clock efetivo da CPU e sensores NVIDIA. FPS e 1% low vêm do PresentMon. O diagnóstico interpreta códigos de saída documentados pelas camadas e exporta um relatório sem dados pessoais. |
 
 ### Instalação
 
-Após a publicação oficial, siga estas etapas.
+Depois da publicação oficial:
 
 1. Abra a página de [versões](https://github.com/lopesdevi/h-unit-launcher/releases/latest).
-2. Baixe `H-Unit.Launcher_x.y.z_x64-setup.exe`.
-3. Execute o instalador. Ele instala só para o seu usuário e não pede administrador.
+2. Baixe `H-Unit.Launcher_x.y.z_x64-setup.exe` (instalador) ou `H-Unit.Launcher.exe` (portátil).
+3. Compare o SHA-256 com `SHA256SUMS.txt` e execute. O instalador é por usuário e não pede administrador.
 
-Requisitos: Windows 10 ou 11 de 64 bits. O WebView2 já vem no Windows 11 e é instalado automaticamente no Windows 10.
+Requisitos: Windows 10 ou 11 de 64 bits e WebView2 (já incluso no Windows 11; o instalador baixa no Windows 10).
 
-> Este pacote local não tem assinatura Authenticode. Verifique a origem e compare os hashes antes de abrir qualquer arquivo.
+> A versão 0.4.0 local não tem Authenticode. Veja [Assinatura digital](docs/ASSINATURA.md).
 
-### Como usar
+### Fluxo de uso
 
-1. Em **Biblioteca**, clique em **Adicionar jogo** e escolha o executável.
-2. Na página do jogo, ajuste o perfil e aponte a pasta de saves em **Saves**.
-3. Clique em **Jogar**. A barra inferior mostra o uso do sistema e do jogo.
+1. Em **Biblioteca**, adicione o executável do jogo que você já tem (por exemplo `game_scarlett_master.exe`).
+2. Em **Builds e componentes**, veja a compatibilidade medida e instale o componente recomendado.
+3. Em **Configurações gráficas**, escolha o componente do jogo e aplique a recomendação ou um preset.
+4. Opcional: rode a **Análise por IA**, importe saves existentes e aplique ajustes em **Otimização**.
+5. Clique em **Jogar**. O monitor registra a sessão, e o **Diagnóstico** explica um eventual fechamento.
 
-Em **Otimização** você vê o que o launcher recomenda para o seu PC e aplica o que quiser. **Reverter tudo** devolve o Windows ao estado anterior.
+### Privacidade da IA
 
-### Assistente de IA e privacidade
+A análise roda só com o seu consentimento. A mensagem enviada tem fabricante, família e capacidades medidas da GPU, além de VRAM, driver, núcleos e AVX2 da CPU, RAM, tela, tipo de máquina e a lista de componentes e presets permitidos. O proxy troca os nomes de GPU e CPU por códigos fixos antes da consulta ao modelo. Nomes de usuário, caminhos, jogos e arquivos nunca são enviados. A chave da Anthropic fica só no proxy.
 
-O assistente é opcional e funciona sem internet usando regras locais. Quando o proxy está configurado, o launcher envia apenas:
+### Compilar
 
-- versão do esquema, presets, componentes e parâmetros aceitos pelo launcher,
-- modelo, fabricante, família, memória, driver e recursos gráficos, incluindo virtualização e GPU híbrida,
-- modelo, núcleos e suporte a AVX2 do processador,
-- quantidade de RAM;
-- resolução e taxa de atualização da tela;
-- se o PC é notebook.
-
-Nada de nome de usuário, arquivos, jogos ou texto digitado. A IA não conversa: ela recebe essa ficha em formato fixo e só pode responder com valores de uma lista fechada, que o launcher valida de novo antes de mostrar. A chave da API fica no servidor do proxy e nunca entra no executável.
-
-Biblioteca, perfis, capas, backups e o registro dos ajustes ficam em `%LOCALAPPDATA%\gg.hunit.launcher`, no seu PC.
-
-### Compilar a partir do código
-
-Você precisa de [Rust](https://rustup.rs), [Node.js](https://nodejs.org) LTS e das [Build Tools do Visual Studio](https://visualstudio.microsoft.com/visual-cpp-build-tools/) com a carga de C++.
+Requisitos: [Rust](https://rustup.rs), [Node.js](https://nodejs.org) LTS e [Build Tools do Visual Studio](https://visualstudio.microsoft.com/visual-cpp-build-tools/) com C++.
 
 ```bash
-git clone https://github.com/lopesdevi/h-unit-launcher.git
-cd h-unit-launcher
 npm ci
 npm run dev
 ```
 
-Para gerar só o executável, sem instalador nem assinatura:
+Instalador local sem assinatura do atualizador:
 
 ```bash
-npx tauri build --no-bundle
+npm run build -- --config src-tauri/tauri.local.conf.json
 ```
 
-Os testes do backend rodam com `cargo test` dentro de `src-tauri`.
-
-### Publicar uma versão
-
-O GitHub Actions prepara um rascunho para revisão. Consulte [Publicação](docs/PUBLICACAO.md) antes de enviar uma tag. Exemplo para 1.2.3
-
-1. Sincronize a versão `1.2.3` nos manifestos e arquivos de lock do Cargo e do npm na raiz e faça o commit.
-2. Crie e envie a tag:
-
-```bash
-git tag v1.2.3
-git push origin v1.2.3
-```
-
-O workflow `Release` gera o instalador, a assinatura e o `latest.json` que alimenta a atualização automática.
-
-Segredos e variáveis do repositório:
-
-| Nome | Tipo | Para quê |
-|---|---|---|
-| `TAURI_SIGNING_PRIVATE_KEY` | segredo | Chave privada que assina as atualizações. Obrigatório. |
-| `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | segredo | Senha da chave, se houver. |
-| `HUNIT_PROXY_URL` | variável | Endereço do proxy da IA. Sem ela o assistente usa só as regras locais. |
-| `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `ANTHROPIC_API_KEY` | segredos | Usados pelo workflow `Deploy AI proxy`. |
+Testes: `cargo test --manifest-path src-tauri/Cargo.toml`, `node --test scripts/ui.test.mjs proxy/test.mjs`, `node scripts/catalog.mjs` e `node scripts/proxy-contract.mjs`. Veja a lista completa em [Validação](docs/VALIDACAO.md).
 
 ### Estrutura
 
 ```
-src/          interface (HTML, CSS e JavaScript, sem etapa de build)
-src-tauri/    backend em Rust (hardware, biblioteca, saves, monitor, diagnóstico)
-proxy/        Cloudflare Worker que conversa com a API da Anthropic
-.github/      workflows de CI, release e deploy do proxy
+src/            interface (HTML, CSS e JavaScript, sem etapa de build)
+src-tauri/      backend em Rust: hardware, componentes, adaptadores, presets, saves, monitor
+catalog/        catálogo assinado (componentes, dependências, presets) e fontes de sincronização
+proxy/          Cloudflare Worker que conversa com a API da Anthropic
+scripts/        catálogo, assinatura, empacotamento e testes
+.github/        CI, release, deploy do proxy e publicação do catálogo
 ```
-
-### Comunidade
-
-Dúvidas, ideias e ajuda no [Discord](https://discord.gg/MdR9PNvuzJ). Problemas e sugestões também podem ir para as [issues](https://github.com/lopesdevi/h-unit-launcher/issues).
 
 ### Licença
 
-[MIT](LICENSE).
+[MIT](LICENSE). Os componentes gerenciados mantêm as próprias licenças (GPL-3.0-or-later). As dependências de fornecedores (Microsoft, AMD, NVIDIA, Intel e SDL) são baixadas das origens oficiais com os arquivos de licença junto.
 
 ---
 
 ## English
 
-**0.3.0 • Local Windows x64 validation build**
+**0.4.0 • local validation build, Windows x64**
 
-Choose the startup page and reduce motion in **Configurações**. Open **Saves** to manage progress by game.
+H-Unit Launcher keeps the games you already own in one place and installs authorized compatibility layers straight from their authors' release pages. It measures what your GPU really supports, recommends a component and preset, and applies only the settings each project documents. It also backs up your saves and shows what your PC is doing while you play.
 
-Optional frame tracking uses Intel PresentMon. Download and activate a verified version under **Componentes** before starting your next game. The bundled catalog includes tools and presets. No public save files are bundled. Hosting, Windows signing and live updates are pending.
-
-Register trusted local executables in **Componentes**, verify hashes and switch versions. Use **Presets gráficos** for per-profile DXVK frame limits, sync and queue settings. This requires a working DXVK installation for D3D10/11. Open **Saves** to import local ZIP files or restore progress. The desktop interface is currently in Brazilian Portuguese.
-
-Build the unsigned installer with `npm run build -- --config src-tauri/tauri.local.conf.json`. Earlier screenshots show version 0.1.0.
-
-H-Unit Launcher keeps the games you already have installed in one place, gets Windows ready to play and shows what your PC is doing while the game runs. You add the executable; the launcher handles the rest.
-
-It **does not download or distribute games**, does not bypass protections and does not send your files anywhere.
+It **does not download or distribute games**, does not bypass protections and does not upload your files. You supply your own copy of the game.
 
 ### Features
 
-| | |
-|---|---|
-| **Library** | Add any `.exe`, pick a cover and start it with one click. |
-| **Launch profiles** | Arguments, environment variables, process priority, GPU selection, fullscreen optimizations and DPI, per game. |
-| **Hardware detection** | Graphics card, VRAM, processor, RAM and display, querying Direct3D 12 directly for mesh shaders and ray tracing. |
-| **Compatibility** | Reads the libraries the executable imports, flags missing DLLs and runtimes, and compares the game's requirements with your PC. |
-| **Windows optimization** | Power plan, Game Mode, background recording, dedicated GPU and GPU scheduling. Each tweak is applied only when you ask and can be reverted. |
-| **Save backups** | Manual or automatic backup when the game closes, restore with a safety copy, `.zip` export and import. |
-| **Performance monitor** | Live CPU, GPU, RAM and VRAM, with averages and peaks for every session. |
-| **Diagnostics** | Explains why the game closed and shows the module where the fault happened. |
-| **AI assistant** | Suggests a starting configuration from your hardware sheet. Optional. |
-| **Automatic updates** | The client checks the package signature and version. The public channel still needs validation. |
+- **Builds and components:** VODKA, VODKA RDNA, LarpCity (NVIDIA, AMD and Arc), Larp AMD and MiniXS, all GPL-3.0-or-later, fetched from the authors' GitHub Releases with SHA-256 checks. Versions sit side by side with rollback, integrity checks, local import and history.
+- **Dependencies:** Agility SDK, FSR, DLSS, XeSS and SDL3, pinned to the same sources and hashes VODKA uses.
+- **Compatibility:** Direct3D 12 feature level, Shader Model, binding tier, enhanced barriers, wave32, mesh shaders, DXR and x86-64-v3, all measured by the D3D12 runtime instead of guessed from the GPU name.
+- **Graphics settings:** only documented `settings.ini` keys are written, with a backup, read-back verification and restore. Profiles are per game, and data and cache are isolated per component.
+- **Presets:** Ultra Performance to Cloud Gaming, plus memory profiles from 4 to 64 GB based on the projects' own tables.
+- **AI analysis:** Claude Haiku 5.5 picks only from identifiers the launcher sends, and the answer is validated twice. Deterministic local rules apply when the AI is unavailable.
+- **Saves, optimization, performance and diagnostics:** all reversible or read-only, with explanations.
 
-> The interface is currently in Brazilian Portuguese.
+Build with `npm ci` and `npm run build -- --config src-tauri/tauri.local.conf.json`. The interface ships in Brazilian Portuguese and English; set the language under **Configurações → Idioma**. The English translation covers navigation and the main screens. See [Validation](docs/VALIDACAO.md), [Security](docs/SEGURANCA.md) and [Code signing](docs/ASSINATURA.md).
 
-### Install
-
-Once an official release is available, follow these steps.
-
-1. Open the [releases](https://github.com/lopesdevi/h-unit-launcher/releases/latest) page.
-2. Download `H-Unit.Launcher_x.y.z_x64-setup.exe`.
-3. Run the installer. It installs for your user only and does not ask for administrator rights.
-
-Requirements: 64-bit Windows 10 or 11. WebView2 ships with Windows 11 and is installed automatically on Windows 10.
-
-> Local builds are unsigned. Check provenance and hashes before opening files.
-
-### Usage
-
-1. In **Biblioteca** (Library), click **Adicionar jogo** and choose the executable.
-2. On the game page, adjust the profile and point to the save folder under **Saves**.
-3. Click **Jogar** (Play). The bottom bar shows system and game usage.
-
-**Otimização** lists what the launcher recommends for your PC; apply what you want. **Reverter tudo** puts Windows back the way it was.
-
-### AI assistant and privacy
-
-The assistant is optional and works offline with local rules. When the proxy is configured, the launcher sends only:
-
-- schema version, supported presets, components and parameters,
-- graphics model, vendor, family, memory, driver and capabilities, including virtualization and hybrid graphics,
-- processor model, core count and AVX2 support,
-- amount of RAM;
-- display resolution and refresh rate;
-- whether the PC is a laptop.
-
-No user name, files, games or typed text. The AI does not chat: it receives that sheet in a fixed format and can only answer with values from a closed list, which the launcher validates again before showing. The API key lives on the proxy server and never ships in the executable.
-
-Library, profiles, covers, backups and the tweak log are stored in `%LOCALAPPDATA%\gg.hunit.launcher` on your PC.
-
-### Build from source
-
-You need [Rust](https://rustup.rs), [Node.js](https://nodejs.org) LTS and the [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) with the C++ workload.
-
-```bash
-git clone https://github.com/lopesdevi/h-unit-launcher.git
-cd h-unit-launcher
-npm ci
-npm run dev
-```
-
-To produce just the executable, with no installer or signature:
-
-```bash
-npx tauri build --no-bundle
-```
-
-Backend tests run with `cargo test` inside `src-tauri`.
-
-### Releasing
-
-GitHub Actions prepares a draft release for review. See the [release guide](docs/PUBLICACAO.md) before pushing a tag. Example for 1.2.3
-
-1. Set `1.2.3` in the Cargo and root npm manifests and lockfiles, then commit.
-2. Create and push the tag:
-
-```bash
-git tag v1.2.3
-git push origin v1.2.3
-```
-
-The `Release` workflow produces the installer, its signature and the `latest.json` that feeds the automatic updater.
-
-Repository secrets and variables:
-
-| Name | Kind | Purpose |
-|---|---|---|
-| `TAURI_SIGNING_PRIVATE_KEY` | secret | Private key that signs updates. Required. |
-| `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | secret | Key password, if any. |
-| `HUNIT_PROXY_URL` | variable | AI proxy address. Without it the assistant uses local rules only. |
-| `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `ANTHROPIC_API_KEY` | secrets | Used by the `Deploy AI proxy` workflow. |
-
-### Layout
-
-```
-src/          interface (HTML, CSS and JavaScript, no build step)
-src-tauri/    Rust backend (hardware, library, saves, monitor, diagnostics)
-proxy/        Cloudflare Worker that talks to the Anthropic API
-.github/      CI, release and proxy deployment workflows
-```
-
-### Community
-
-Questions, ideas and help on [Discord](https://discord.gg/MdR9PNvuzJ). Bugs and suggestions are also welcome in the [issues](https://github.com/lopesdevi/h-unit-launcher/issues).
-
-### License
-
-[MIT](LICENSE).
+License: [MIT](LICENSE). Managed components keep their own licenses.

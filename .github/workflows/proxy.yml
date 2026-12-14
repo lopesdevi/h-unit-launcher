@@ -1,5 +1,7 @@
 name: Deploy AI proxy
 
+# Manual deploy of the Cloudflare Worker. The Anthropic key and the token secret live only
+# in Cloudflare (set here from GitHub secrets) and never reach the launcher build.
 on:
   workflow_dispatch:
 
@@ -8,21 +10,30 @@ permissions:
 
 jobs:
   deploy:
-    name: Deploy the Cloudflare Worker
+    name: Validate, deploy and smoke-test the Worker
     runs-on: ubuntu-latest
+    environment: proxy
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-node@v7
         with:
           node-version: lts/*
 
-      - name: Install proxy dependencies
+      - name: Validate, test and bundle
         working-directory: proxy
+        env:
+          WRANGLER_SEND_METRICS: "false"
         run: |
           npm ci
+          npm audit --audit-level=high
           node --test test.mjs
           npm run check
+
+      - name: Check the request and answer schemas
+        run: node --input-type=module -e "import {hardware_schema} from './proxy/src/index.js'; const s=hardware_schema.safeParse({schema:2}); if (s.success) process.exit(1);"
 
       - uses: cloudflare/wrangler-action@v4
         with:
@@ -31,13 +42,17 @@ jobs:
           workingDirectory: proxy
           secrets: |
             ANTHROPIC_API_KEY
-            CLIENT_HASHES
+            TOKEN_SECRET
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-          CLIENT_HASHES: ${{ secrets.CLIENT_HASHES }}
-      - name: Check readiness
+          TOKEN_SECRET: ${{ secrets.PROXY_TOKEN_SECRET }}
+
+      - name: Availability checks (no paid call)
         env:
           URL: ${{ vars.HUNIT_PROXY_URL }}
         run: |
           test -n "$URL"
-          curl --fail --silent --retry 3 "$URL/health" | jq -e '.ready == true'
+          curl --fail --silent --retry 5 --retry-delay 3 "$URL/health" | jq -e '.ready == true and .registration == true'
+          curl --fail --silent "$URL/v1/challenge" | jq -e '.bits > 0 and (.challenge | length) > 40'
+          code=$(curl --silent --output /dev/null --write-out '%{http_code}' -X POST -H 'content-type: application/json' --data '{}' "$URL/v1/analyze")
+          test "$code" = "401"

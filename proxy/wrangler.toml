@@ -12,8 +12,12 @@ namespace_id = "1001"
   period = 60
 
 [vars]
+# Paid analyses per UTC day: total and per installation token.
 DAILY_LIMIT = "50"
 USER_LIMIT = "3"
+# Token registrations per UTC day: total and per IP (hashed).
+REGISTER_DAILY_LIMIT = "500"
+REGISTER_IP_LIMIT = "3"
 
 [[durable_objects.bindings]]
 name = "BUDGET"

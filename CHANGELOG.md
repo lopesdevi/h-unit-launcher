@@ -1,5 +1,18 @@
 # H-Unit Launcher
 
+## 0.4.0 • 14/12/2026 • Validação local
+
+- Gerenciador de componentes para VODKA, VODKA RDNA, LarpCity (NVIDIA, AMD e Arc), Larp AMD e MiniXS: download do GitHub Releases com SHA-256, extração com hash por arquivo, versões lado a lado, rollback, verificação de integridade, importação local e histórico.
+- Dependências fixadas por hash (Agility SDK 1.620.2, FSR 2.4.0, DLSS 310.9.16, XeSS 3.0.2, SDL3 3.4.20) instaladas junto ao componente.
+- Compatibilidade medida pelo runtime D3D12: Shader Model, binding tier, enhanced barriers, waves de 32, mesh shaders, DXR, x86-64-v3, máquina virtual e nuvem.
+- Configurações gráficas por jogo e perfil: adaptadores que gravam só chaves documentadas no settings.ini de cada camada, com cópia anterior, conferência e restauração. Dados e cache isolados por componente.
+- Biblioteca de presets com perfis de 4 a 64 GB de VRAM, recomendação local e análise por IA com esquema v3.
+- Proxy com token por instalação (prova de trabalho e HMAC), cotas por token, por IP e globais.
+- Otimizador com estado atual, alteração proposta, benefício e efeitos colaterais; análise de processos em segundo plano.
+- Diagnóstico de códigos de saída documentados pelas camadas, relatório técnico sem dados pessoais, clock efetivo da CPU e sensores NVIDIA.
+- Interface em inglês (parcial) e correção da escolha do adaptador quando o DXGI lista a mesma GPU duas vezes.
+- Pipeline de release com Authenticode dentro do bundler (certificado no runner ou SignPath) e assinatura do atualizador sobre o instalador final.
+
 ## 0.3.0 • 13/12/2026 • Validação local
 
 - Instalação e alternância entre PresentMon 2.6.0 e 2.6.1 com SHA-256 e monitoramento opcional por processo.

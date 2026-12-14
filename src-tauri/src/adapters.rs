@@ -793,7 +793,7 @@ pub fn graphics_state(
     view(&state, &entry_id)
 }
 
-fn view(state: &StateManager, entry_id: &str) -> Result<GraphicsView, String> {
+pub(crate) fn view(state: &StateManager, entry_id: &str) -> Result<GraphicsView, String> {
     let game = state.game(entry_id)?;
     let base = state.base_directory();
     let catalog = crate::catalog::cached(base)?;

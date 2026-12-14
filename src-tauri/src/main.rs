@@ -527,6 +527,16 @@ fn visual_snapshot() {
         })
         .unwrap();
     let save = saves::create(state.base_directory(), &entry, "Sessão de teste", false).unwrap();
+    let inventory = tauri::async_runtime::block_on(components::inventory(&state)).unwrap();
+    let recommended = serde_json::to_value(&inventory).unwrap()["recommended"].clone();
+    state
+        .update(|db| {
+            db.graphics.entry(entry.id.clone()).or_default().component =
+                recommended.as_str().map(str::to_string);
+            Ok(())
+        })
+        .unwrap();
+    let graphics_view = adapters::view(&state, &entry.id).unwrap();
     let report = diagnostics::inspect_executable(&exe);
     assert!(report.readable);
     let inspection = Inspection {
@@ -546,7 +556,10 @@ fn visual_snapshot() {
         "system_checks":diagnostics::system_checks(&hw,&[],hardware::free_space_mb(&dir)),
         "list_tweaks":optimizer::list(&optimizer_context(&state)),
         "applied_tweaks":[], "game_covers":{}, "package_action":{"installed":[],"tools":{}},
-        "catalog":catalog::cached(&dir).unwrap()
+        "catalog":catalog::cached(&dir).unwrap(),
+        "components":inventory,
+        "graphics_state":graphics_view,
+        "background_processes":optimizer::background_load(8)
     });
     std::fs::remove_dir_all(&base).unwrap();
     std::fs::write(
