@@ -17,6 +17,8 @@ permissions:
 jobs:
   publish:
     name: Build, sign and draft the release
+    # Skipped (not failed) until the signing secrets exist and RELEASE_ENABLED is set to true.
+    if: vars.RELEASE_ENABLED == 'true'
     environment: release
     # thumbprint signing needs the certificate provider on a dedicated self-hosted runner.
     runs-on: ${{ vars.SIGNING_PROVIDER == 'thumbprint' && 'hunit-signing' || 'windows-latest' }}
