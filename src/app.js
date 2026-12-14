@@ -1040,7 +1040,7 @@ function render_diagnostics() {
 }
 
 async function run_assistant() {
-  if(!await dialog.ask("Enviar GPU, CPU, memória, tela e capacidades gráficas ao proxy e à Anthropic para esta análise?",{title:"Autorizar análise"}))return;
+  if(!await dialog.ask("Cada PC tem direito a uma única análise por IA. Ela fica vinculada a este computador, inclusive depois de reinstalar o launcher ou o Windows.\n\nEnviar GPU, CPU, memória, tela, capacidades gráficas e um identificador anônimo do PC (hash, sem número de série) ao proxy e à Anthropic?",{title:"Autorizar a análise única"}))return;
   state.busy = true;
   render();
   try {
@@ -1061,7 +1061,9 @@ function render_assistant() {
       "div",
       { class: "head" },
       h("div", {}, h("h1", {}, "Análise por IA"), h("p", { class: "lead" }, "A IA lê só a ficha técnica do seu hardware e escolhe entre opções fechadas: componente, preset e parâmetros permitidos. Ela não conversa, não recebe texto seu e não vê seus arquivos.")),
-      h("div", { class: "head-actions" }, button(state.busy ? "Analisando…" : "Analisar com IA", run_assistant, { kind: "primary", icon: "assistant", disabled: !configured || state.busy })),
+      h("div", { class: "head-actions" }, from_assistant
+        ? h("span", { class: "badge brand" }, icon("check"), `Análise única deste PC${analysis.analyzed_at ? ` · ${date_time(analysis.analyzed_at)}` : ""}`)
+        : button(state.busy ? "Analisando…" : "Analisar com IA", run_assistant, { kind: "primary", icon: "assistant", disabled: !configured || state.busy })),
     ),
     h(
       "div",

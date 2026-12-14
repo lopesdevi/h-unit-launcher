@@ -5,7 +5,7 @@ import { createServer } from "node:http";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import assert from "node:assert/strict";
-import worker, { analysis_schema_for, hardware_schema, model } from "../proxy/src/index.js";
+import worker, { Budget, analysis_schema_for, hardware_schema, model } from "../proxy/src/index.js";
 
 let calls = 0;
 let answer_override = null;
@@ -29,7 +29,10 @@ globalThis.fetch = async (url, init) => {
   return Response.json({ id: "local", type: "message", role: "assistant", model: data.model, content: [{ type: "text", text: JSON.stringify(answer) }], stop_reason: "end_turn", usage: { input_tokens: 1, output_tokens: 1 } });
 };
 
-const budget = { get: () => ({ fetch: async () => new Response(null, { status: 204 }) }), idFromName: (x) => x };
+const records = new Map();
+const tx = { get: async (k) => records.get(k), put: async (k, v) => void records.set(k, structuredClone(v)), delete: async (k) => void records.delete(k) };
+const ledger = new Budget({ storage: { transaction: (f) => f(tx) } }, { DAILY_LIMIT: 50, USER_LIMIT: 3 });
+const budget = { get: () => ledger, idFromName: (x) => x };
 const env = { ANTHROPIC_API_KEY: "local-test-only", TOKEN_SECRET: "contract-test-secret-0123456789abcdef", RATE_LIMITER: { limit: () => ({ success: true }) }, BUDGET: budget };
 let registrations = 0;
 const server = createServer(async (req, res) => {
@@ -54,19 +57,23 @@ const server = createServer(async (req, res) => {
 server.listen(0, "127.0.0.1");
 await once(server, "listening");
 try {
-  const run = async () => {
+  const run = async (device) => {
     const proc = spawn("cargo", ["test", "--manifest-path", "src-tauri/Cargo.toml", "--locked", "worker_contract", "--", "--ignored"], {
       stdio: "inherit",
-      env: Object.fromEntries(Object.entries({ ...process.env, HUNIT_PROXY_URL: "http://127.0.0.1:" + server.address().port }).filter(([key]) => key !== "HUNIT_CLIENT_TOKEN")),
+      env: Object.fromEntries(Object.entries({ ...process.env, HUNIT_PROXY_URL: "http://127.0.0.1:" + server.address().port, HUNIT_QA_DEVICE: device }).filter(([key]) => key !== "HUNIT_CLIENT_TOKEN")),
     });
     return (await once(proc, "exit"))[0];
   };
   delete process.env.HUNIT_CLIENT_TOKEN;
-  assert.equal(await run(), 0, "client accepts a valid answer");
+  assert.equal(await run("contract-pc-1"), 0, "client accepts a valid answer");
   assert.equal(calls, 1);
   assert.equal(registrations, 1, "client registered with proof of work");
+  assert.equal(await run("contract-pc-1"), 0, "fresh install on the same PC gets the stored analysis");
+  assert.equal(calls, 1, "no second model call for the same PC");
+  assert.equal(registrations, 2, "the reinstall registered a new token");
   answer_override = { component: "C:\\evil.exe" };
-  assert.notEqual(await run(), 0, "client fails when the Worker rejects an invalid model answer");
+  assert.notEqual(await run("contract-pc-2"), 0, "client fails when the Worker rejects an invalid model answer");
+  assert.equal(calls, 2);
   console.log("proxy contract ok");
 } finally {
   server.close();

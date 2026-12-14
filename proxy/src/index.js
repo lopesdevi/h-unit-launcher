@@ -18,6 +18,7 @@ const tweaks = ["power_plan", "game_mode", "background_recording", "gpu_preferen
 
 export const hardware_schema = z.strictObject({
   schema: z.literal(3),
+  device: z.string().regex(/^[0-9a-f]{64}$/),
   presets: z.array(preset_name).min(2).max(16),
   components: z.array(z.strictObject({ id: identifier, status: z.enum(["compatible", "experimental", "unknown", "incompatible"]) })).max(16),
   gpu: z.strictObject({
@@ -147,20 +148,25 @@ async function challenge_valid(env, challenge, answer) {
   return leading_zero_bits(await digest(`${challenge}:${answer}`)) >= work_bits;
 }
 
-async function issue_token(env) {
+export const device_pattern = /^[0-9a-f]{64}$/;
+const pending_seconds = 300;
+
+// Tokens are bound to the hardware device ID sent at registration: the MAC covers it, so a
+// token cannot be replayed with another device ID.
+async function issue_token(env, device) {
   const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("");
   const body = `${id}.${now()}`;
-  return `${body}.${await hmac(env.TOKEN_SECRET, `token:${body}`)}`;
+  return `${body}.${await hmac(env.TOKEN_SECRET, `token:${body}.${device}`)}`;
 }
 
 // Returns the user key for quotas, or null. Tokens issued by /v1/register carry their own MAC;
 // CLIENT_HASHES keeps manually issued tokens working.
-async function authenticate(env, header) {
+async function authenticate(env, header, device) {
   const issued = /^Bearer ([0-9a-f]{32})\.(\d{10})\.([0-9a-f]{64})$/.exec(header ?? "");
   if (issued && env.TOKEN_SECRET) {
     const age = now() - Number(issued[2]);
     if (age < 0 || age > token_days * 86400) return null;
-    if (!equal(await hmac(env.TOKEN_SECRET, `token:${issued[1]}.${issued[2]}`), issued[3])) return null;
+    if (!equal(await hmac(env.TOKEN_SECRET, `token:${issued[1]}.${issued[2]}.${device}`), issued[3])) return null;
     if ((env.REVOKED ?? "").split(",").includes(issued[1])) return null;
     return `t:${issued[1]}`;
   }
@@ -189,9 +195,12 @@ async function read_json(request) {
   }
 }
 
+function ledger(env) {
+  return env.BUDGET.get(env.BUDGET.idFromName("requests"));
+}
+
 async function quota(env, key) {
-  const budget = env.BUDGET.get(env.BUDGET.idFromName("requests"));
-  return (await budget.fetch(`https://quota/${encodeURIComponent(key)}`, { method: "POST" })).ok;
+  return (await ledger(env).fetch(`https://quota/${encodeURIComponent(key)}`, { method: "POST" })).ok;
 }
 
 async function analyze(hardware, env) {
@@ -242,45 +251,77 @@ async function handle(request, env, context) {
     if (!env.TOKEN_SECRET) return json_response({ error: "registration_disabled" }, 404);
     const { body, error } = await read_json(request);
     if (error) return error;
-    const parsed = z.strictObject({ challenge: z.string().max(80), answer: z.string().max(32) }).safeParse(body);
+    const parsed = z.strictObject({ challenge: z.string().max(80), answer: z.string().max(32), device: z.string().regex(device_pattern) }).safeParse(body);
     if (!parsed.success || !(await challenge_valid(env, parsed.data.challenge, parsed.data.answer))) return json_response({ error: "invalid_challenge" }, 400);
     if (!(await quota(env, `register:${await digest(address)}`))) return json_response({ error: "quota" }, 429);
-    return json_response({ token: await issue_token(env), expires_in_days: token_days });
+    return json_response({ token: await issue_token(env, parsed.data.device), expires_in_days: token_days });
   }
 
-  const user = await authenticate(env, request.headers.get("authorization"));
-  if (!user) return json_response({ error: "unauthorized" }, 401);
   const { body, error } = await read_json(request);
   if (error) return error;
   const parsed = hardware_schema.safeParse(body);
   if (!parsed.success) return json_response({ error: "invalid_hardware_description" }, 400);
-
-  const hardware = parsed.data;
+  const { device, ...hardware } = parsed.data;
+  const user = await authenticate(env, request.headers.get("authorization"), device);
+  if (!user) return json_response({ error: "unauthorized" }, 401);
   if (new Set(hardware.presets).size !== hardware.presets.length || new Set(hardware.components.map((item) => item.id)).size !== hardware.components.length) return json_response({ error: "invalid_hardware_description" }, 400);
-  // No free-form device names reach the model.
+
+  // One analysis per PC, for life: the first answer is stored under the device ID and returned
+  // again without calling the model, even after a reinstall or a new token.
+  const claim = await ledger(env).fetch(`https://device/${device}/claim`, { method: "POST" });
+  if (claim.status === 409) return json_response({ error: "analysis_in_progress" }, 409, { "retry-after": String(pending_seconds) });
+  if (!claim.ok) return json_response({ error: "proxy_misconfigured" }, 503);
+  const record = await claim.json();
+  if (record.state === "done") return json_response({ ...record.analysis, reused: true, analyzed_at: record.at });
+  const release = () => ledger(env).fetch(`https://device/${device}`, { method: "DELETE" });
+  const finish = async (analysis) => {
+    const stored = await ledger(env).fetch(`https://device/${device}`, { method: "PUT", body: JSON.stringify(analysis) });
+    const { at } = await stored.json();
+    return json_response({ ...analysis, reused: false, analyzed_at: at });
+  };
+
+  // No free-form device names reach the model, and the device ID never does.
   hardware.gpu.name = hardware.gpu.family;
   hardware.cpu.name = "";
   const cache_key = new Request(`https://analysis.cache/v3/${await digest(JSON.stringify(hardware))}`);
   const cached = await caches.default.match(cache_key);
-  if (cached) return json_response(await cached.json());
+  if (cached) return finish(await cached.json());
 
-  if (!(await quota(env, user))) return json_response({ error: "quota" }, 429);
-  const analysis = await analyze(hardware, env);
-  if (!analysis) return json_response({ error: "analysis_unavailable" }, 502);
-
+  if (!(await quota(env, user))) {
+    await release();
+    return json_response({ error: "quota" }, 429);
+  }
+  let analysis;
+  try {
+    analysis = await analyze(hardware, env);
+  } catch (failure) {
+    await release();
+    throw failure;
+  }
+  if (!analysis) {
+    await release();
+    return json_response({ error: "analysis_unavailable" }, 502);
+  }
   context.waitUntil(caches.default.put(cache_key, new Response(JSON.stringify(analysis), { headers: { "content-type": "application/json", "cache-control": `max-age=${cache_seconds}` } })));
-  return json_response(analysis);
+  return finish(analysis);
 }
 
-// Daily counters per key and in total, reset at 00:00 UTC. Registrations have their own limit.
+// Ledger kept in one Durable Object:
+//  https://quota/<key>         daily counters per key and in total (UTC); registrations apart
+//  https://device/<id>/claim   lifetime record per PC: done (returns the stored analysis),
+//                              pending (409 for 5 minutes) or a new claim
+//  https://device/<id>         PUT stores the analysis; DELETE releases a pending claim
 export class Budget {
   constructor(state, env) {
     this.storage = state.storage;
     this.env = env;
   }
-  async fetch(request) {
+  async fetch(input, init) {
+    const request = input instanceof Request ? input : new Request(input, init);
+    const url = new URL(request.url);
+    if (url.host === "device") return this.device(request, url);
     const date = new Date().toISOString().slice(0, 10);
-    const key = decodeURIComponent(new URL(request.url).pathname.slice(1));
+    const key = decodeURIComponent(url.pathname.slice(1));
     const registration = key.startsWith("register:");
     const global_limit = Number(registration ? this.env.REGISTER_DAILY_LIMIT ?? 500 : this.env.DAILY_LIMIT);
     const individual = Number(registration ? this.env.REGISTER_IP_LIMIT ?? 3 : this.env.USER_LIMIT);
@@ -297,6 +338,34 @@ export class Budget {
       return true;
     });
     return new Response(null, { status: granted ? 204 : 429 });
+  }
+
+  async device(request, url) {
+    const [id, action] = url.pathname.slice(1).split("/");
+    if (!device_pattern.test(id ?? "")) return new Response(null, { status: 400 });
+    const key = `device:${id}`;
+    const time = now();
+    const body = request.method === "PUT" ? await request.text() : "";
+    if (body.length > 16384) return new Response(null, { status: 413 });
+    return this.storage.transaction(async (tx) => {
+      const record = await tx.get(key);
+      if (request.method === "POST" && action === "claim") {
+        if (record?.state === "done") return Response.json(record);
+        if (record?.state === "pending" && time - record.at < pending_seconds) return new Response(null, { status: 409 });
+        await tx.put(key, { state: "pending", at: time });
+        return Response.json({ state: "claimed" }, { status: 201 });
+      }
+      if (request.method === "PUT" && !action) {
+        if (record?.state === "done") return Response.json({ at: record.at });
+        await tx.put(key, { state: "done", at: time, analysis: JSON.parse(body) });
+        return Response.json({ at: time });
+      }
+      if (request.method === "DELETE" && !action) {
+        if (record?.state === "pending") await tx.delete(key);
+        return new Response(null, { status: 204 });
+      }
+      return new Response(null, { status: 405 });
+    });
   }
 }
 

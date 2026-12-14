@@ -90,6 +90,28 @@ pub struct Analysis {
     pub source: String,
     #[serde(skip_deserializing)]
     pub note: String,
+    /// The proxy returned the analysis already made for this PC instead of a new one.
+    #[serde(default)]
+    pub reused: bool,
+    /// When the single analysis of this PC was made (Unix seconds), set by the proxy.
+    #[serde(default)]
+    pub analyzed_at: Option<u64>,
+}
+
+const analysis_file: &str = "ai-analysis.json";
+
+/// The AI analysis this PC already received, kept for offline display.
+pub fn stored_analysis(base: &Path) -> Option<Analysis> {
+    let mut analysis: Analysis = serde_json::from_slice(&std::fs::read(base.join(analysis_file)).ok()?).ok()?;
+    analysis.source = "ai".into();
+    analysis.reused = true;
+    Some(analysis)
+}
+
+fn store_analysis(base: &Path, analysis: &Analysis) {
+    if let Ok(bytes) = serde_json::to_vec(analysis) {
+        let _ = std::fs::write(base.join(analysis_file), bytes);
+    }
 }
 
 fn resolution_height(resolution: &str) -> u32 {
@@ -367,6 +389,8 @@ pub fn analyze_locally(hardware: &HardwareProfile, ranking: &[Compatibility]) ->
         recommended_tweaks: tweaks.into_iter().map(str::to_string).collect(),
         source: "local".to_string(),
         note: String::new(),
+        reused: false,
+        analyzed_at: None,
     }
 }
 
@@ -596,6 +620,7 @@ async fn client_token(
     client: &reqwest::Client,
     url: &str,
     base: &Path,
+    device: &str,
     renew: bool,
 ) -> Result<String, String> {
     if let Some(token) = std::env::var("HUNIT_CLIENT_TOKEN")
@@ -650,7 +675,7 @@ async fn client_token(
         .ok_or("Não foi possível resolver o desafio.")?;
     let response = client
         .post(format!("{url}/v1/register"))
-        .json(&json!({"challenge": challenge.challenge, "answer": answer}))
+        .json(&json!({"challenge": challenge.challenge, "answer": answer, "device": device}))
         .send()
         .await
         .map_err(|_| "Sem resposta do proxy da IA.")?;
@@ -692,10 +717,13 @@ pub async fn analyze_with_proxy(
         .timeout(Duration::from_secs(40))
         .build()
         .map_err(|error| error.to_string())?;
-    let payload = request_payload(hardware, ranking);
+    let device = crate::device::device_id()
+        .ok_or("Este PC não expõe um identificador de hardware estável; a análise por IA fica indisponível.")?;
+    let mut payload = request_payload(hardware, ranking);
+    payload["device"] = json!(device);
     let mut renew = false;
     let response = loop {
-        let token = client_token(&client, &url, base, renew).await?;
+        let token = client_token(&client, &url, base, &device, renew).await?;
         let response = client
             .post(format!("{url}/v1/analyze"))
             .bearer_auth(token)
@@ -716,7 +744,10 @@ pub async fn analyze_with_proxy(
 
     let status = response.status();
     if status == reqwest::StatusCode::TOO_MANY_REQUESTS {
-        return Err("Limite de análises atingido. Tente de novo mais tarde.".to_string());
+        return Err("Limite diário de análises atingido no servidor. Tente amanhã.".to_string());
+    }
+    if status == reqwest::StatusCode::CONFLICT {
+        return Err("A análise deste PC está em andamento em outra janela. Tente em alguns minutos.".to_string());
     }
     if !status.is_success() {
         return Err(format!("O proxy da IA respondeu HTTP {}.", status.as_u16()));
@@ -728,6 +759,7 @@ pub async fn analyze_with_proxy(
     clamp_to_hardware(&mut analysis, hardware, &analyze_locally(hardware, ranking));
     analysis.source = "ai".to_string();
     analysis.note = String::new();
+    store_analysis(base, &analysis);
     Ok(analysis)
 }
 

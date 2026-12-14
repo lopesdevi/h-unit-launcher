@@ -7,6 +7,7 @@ mod archive;
 mod catalog;
 mod components;
 mod covers;
+mod device;
 mod diagnostics;
 mod frames;
 mod hardware;
@@ -343,6 +344,10 @@ async fn analyze_hardware(
     state: State<'_, StateManager>,
     use_assistant: bool,
 ) -> Result<Analysis, String> {
+    // One AI analysis per PC: once this machine has it, that answer is reused everywhere.
+    if let Some(stored) = advisor::stored_analysis(state.base_directory()) {
+        return Ok(stored);
+    }
     let hardware = state.hardware();
     let catalog = catalog::load(state.base_directory(), false).await?;
     let ranking = components::ranking(&catalog.components, &hardware);
