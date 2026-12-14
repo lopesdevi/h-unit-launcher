@@ -3,11 +3,20 @@ use std::ffi::c_void;
 use std::mem::size_of;
 use std::path::Path;
 use windows::core::{HSTRING, PCWSTR};
-use windows::Win32::Graphics::Direct3D::D3D_FEATURE_LEVEL_12_0;
+use windows::Win32::Graphics::Direct3D::{
+    D3D_FEATURE_LEVEL, D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_11_1, D3D_FEATURE_LEVEL_12_0,
+    D3D_FEATURE_LEVEL_12_1, D3D_FEATURE_LEVEL_12_2,
+};
 use windows::Win32::Graphics::Direct3D12::{
-    D3D12CreateDevice, ID3D12Device, D3D12_FEATURE_D3D12_OPTIONS5, D3D12_FEATURE_D3D12_OPTIONS7,
+    D3D12CreateDevice, ID3D12Device, D3D12_FEATURE, D3D12_FEATURE_D3D12_OPTIONS,
+    D3D12_FEATURE_D3D12_OPTIONS1, D3D12_FEATURE_D3D12_OPTIONS12, D3D12_FEATURE_D3D12_OPTIONS5,
+    D3D12_FEATURE_D3D12_OPTIONS7, D3D12_FEATURE_DATA_D3D12_OPTIONS,
+    D3D12_FEATURE_DATA_D3D12_OPTIONS1, D3D12_FEATURE_DATA_D3D12_OPTIONS12,
     D3D12_FEATURE_DATA_D3D12_OPTIONS5, D3D12_FEATURE_DATA_D3D12_OPTIONS7,
-    D3D12_MESH_SHADER_TIER_NOT_SUPPORTED, D3D12_RAYTRACING_TIER_NOT_SUPPORTED,
+    D3D12_FEATURE_DATA_FEATURE_LEVELS, D3D12_FEATURE_DATA_SHADER_MODEL,
+    D3D12_FEATURE_FEATURE_LEVELS, D3D12_FEATURE_SHADER_MODEL, D3D12_MESH_SHADER_TIER_NOT_SUPPORTED,
+    D3D12_RAYTRACING_TIER_NOT_SUPPORTED, D3D_SHADER_MODEL, D3D_SHADER_MODEL_6_0,
+    D3D_SHADER_MODEL_6_9,
 };
 use windows::Win32::Graphics::Dxgi::{
     CreateDXGIFactory1, IDXGIAdapter1, IDXGIFactory1, DXGI_ADAPTER_FLAG_SOFTWARE,
@@ -50,11 +59,48 @@ pub enum GpuFamily {
     Unknown,
 }
 
+/// Capabilities reported by the system Direct3D 12 runtime for one adapter.
+/// `None` means the runtime or driver did not answer the query, which is
+/// different from "unsupported".
+#[derive(Serialize, Clone, Debug, Default, PartialEq)]
+pub struct D3d12Caps {
+    pub feature_level: Option<String>,
+    pub shader_model: Option<String>,
+    pub resource_binding_tier: Option<u8>,
+    pub enhanced_barriers: Option<bool>,
+    pub wave_lane_min: Option<u32>,
+    pub wave_lane_max: Option<u32>,
+    pub mesh_shader_tier: Option<u8>,
+    pub raytracing_tier: Option<String>,
+}
+
+impl D3d12Caps {
+    pub fn shader_model_at_least(&self, major: u32, minor: u32) -> Option<bool> {
+        let (a, b) = self.shader_model.as_deref()?.split_once('.')?;
+        Some((a.parse::<u32>().ok()?, b.parse::<u32>().ok()?) >= (major, minor))
+    }
+    pub fn wave32(&self) -> Option<bool> {
+        Some(self.wave_lane_min? <= 32 && 32 <= self.wave_lane_max?)
+    }
+}
+
+#[derive(Serialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(rename_all = "snake_case")]
+pub enum GpuSegment {
+    Consumer,
+    Workstation,
+    Datacenter,
+    Integrated,
+    Virtual,
+    Unknown,
+}
+
 #[derive(Serialize, Clone, Debug)]
 pub struct GpuInfo {
     pub name: String,
     pub vendor: GpuVendor,
     pub family: GpuFamily,
+    pub segment: GpuSegment,
     pub vendor_id: u32,
     pub device_id: u32,
     pub vram_mb: u64,
@@ -66,6 +112,9 @@ pub struct GpuInfo {
     pub direct3d12: bool,
     pub mesh_shaders: bool,
     pub ray_tracing: bool,
+    pub caps: D3d12Caps,
+    pub upscalers: Vec<String>,
+    pub frame_generators: Vec<String>,
     pub driver_version: String,
     pub counter_instance: String,
 }
@@ -77,6 +126,8 @@ pub struct CpuInfo {
     pub physical_cores: u32,
     pub avx2: bool,
     pub avx512: bool,
+    /// AVX2, BMI1, BMI2, FMA, F16C, LZCNT and MOVBE: the x86-64-v3 level some runtimes require.
+    pub x86_64_v3: bool,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -100,6 +151,10 @@ pub struct SystemInfo {
     pub laptop: bool,
     pub on_battery: bool,
     pub hybrid_graphics: bool,
+    /// SMBIOS manufacturer and product, used only to recognise virtual machines and cloud hosts.
+    pub machine: String,
+    pub virtual_machine: bool,
+    pub cloud_instance: bool,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -206,38 +261,177 @@ fn read_driver_version(adapter_name: &str) -> String {
     String::new()
 }
 
-fn query_device_features(adapter: &IDXGIAdapter1) -> (bool, bool, bool) {
+fn feature<T: Default>(device: &ID3D12Device, kind: D3D12_FEATURE, mut data: T) -> Option<T> {
+    unsafe {
+        device.CheckFeatureSupport(
+            kind,
+            &mut data as *mut T as *mut c_void,
+            size_of::<T>() as u32,
+        )
+    }
+    .ok()
+    .map(|_| data)
+}
+
+fn feature_level_name(level: D3D_FEATURE_LEVEL) -> Option<String> {
+    let value = level.0 as u32;
+    if value < 0x9000 {
+        return None;
+    }
+    Some(format!("{}_{}", value >> 12, (value >> 8) & 0xF))
+}
+
+/// Queries the adapter through the system D3D12 runtime. The runtimes managed by the
+/// launcher may ship a newer Agility SDK, so a missing answer here is reported as unknown.
+fn query_device_features(adapter: &IDXGIAdapter1) -> D3d12Caps {
     let mut device: Option<ID3D12Device> = None;
-    if unsafe { D3D12CreateDevice(adapter, D3D_FEATURE_LEVEL_12_0, &mut device) }.is_err() {
-        return (false, false, false);
+    if unsafe { D3D12CreateDevice(adapter, D3D_FEATURE_LEVEL_11_0, &mut device) }.is_err() {
+        return D3d12Caps::default();
     }
     let Some(device) = device else {
-        return (false, false, false);
+        return D3d12Caps::default();
     };
+    let mut caps = D3d12Caps::default();
 
-    let mut options7 = D3D12_FEATURE_DATA_D3D12_OPTIONS7::default();
-    let mesh_query = unsafe {
-        device.CheckFeatureSupport(
-            D3D12_FEATURE_D3D12_OPTIONS7,
-            &mut options7 as *mut D3D12_FEATURE_DATA_D3D12_OPTIONS7 as *mut c_void,
-            size_of::<D3D12_FEATURE_DATA_D3D12_OPTIONS7>() as u32,
-        )
+    let levels = [
+        D3D_FEATURE_LEVEL_12_2,
+        D3D_FEATURE_LEVEL_12_1,
+        D3D_FEATURE_LEVEL_12_0,
+        D3D_FEATURE_LEVEL_11_1,
+        D3D_FEATURE_LEVEL_11_0,
+    ];
+    let request = D3D12_FEATURE_DATA_FEATURE_LEVELS {
+        NumFeatureLevels: levels.len() as u32,
+        pFeatureLevelsRequested: levels.as_ptr(),
+        ..Default::default()
     };
-    let mesh_shaders =
-        mesh_query.is_ok() && options7.MeshShaderTier != D3D12_MESH_SHADER_TIER_NOT_SUPPORTED;
+    caps.feature_level = feature(&device, D3D12_FEATURE_FEATURE_LEVELS, request)
+        .and_then(|data| feature_level_name(data.MaxSupportedFeatureLevel));
 
-    let mut options5 = D3D12_FEATURE_DATA_D3D12_OPTIONS5::default();
-    let ray_query = unsafe {
-        device.CheckFeatureSupport(
-            D3D12_FEATURE_D3D12_OPTIONS5,
-            &mut options5 as *mut D3D12_FEATURE_DATA_D3D12_OPTIONS5 as *mut c_void,
-            size_of::<D3D12_FEATURE_DATA_D3D12_OPTIONS5>() as u32,
-        )
-    };
-    let ray_tracing =
-        ray_query.is_ok() && options5.RaytracingTier != D3D12_RAYTRACING_TIER_NOT_SUPPORTED;
+    // The runtime rejects shader models it does not know, so walk down from the newest.
+    caps.shader_model = (D3D_SHADER_MODEL_6_0.0..=D3D_SHADER_MODEL_6_9.0)
+        .rev()
+        .find_map(|model| {
+            let data = D3D12_FEATURE_DATA_SHADER_MODEL {
+                HighestShaderModel: D3D_SHADER_MODEL(model),
+            };
+            feature(&device, D3D12_FEATURE_SHADER_MODEL, data)
+        })
+        .map(|data| {
+            let model = data.HighestShaderModel.0 as u32;
+            format!("{}.{}", model >> 4, model & 0xF)
+        });
 
-    (true, mesh_shaders, ray_tracing)
+    if let Some(options) = feature(
+        &device,
+        D3D12_FEATURE_D3D12_OPTIONS,
+        D3D12_FEATURE_DATA_D3D12_OPTIONS::default(),
+    ) {
+        caps.resource_binding_tier = Some(options.ResourceBindingTier.0 as u8);
+    }
+    if let Some(options1) = feature(
+        &device,
+        D3D12_FEATURE_D3D12_OPTIONS1,
+        D3D12_FEATURE_DATA_D3D12_OPTIONS1::default(),
+    ) {
+        if options1.WaveOps.as_bool() {
+            caps.wave_lane_min = Some(options1.WaveLaneCountMin);
+            caps.wave_lane_max = Some(options1.WaveLaneCountMax);
+        }
+    }
+    caps.enhanced_barriers = feature(
+        &device,
+        D3D12_FEATURE_D3D12_OPTIONS12,
+        D3D12_FEATURE_DATA_D3D12_OPTIONS12::default(),
+    )
+    .map(|options12| options12.EnhancedBarriersSupported.as_bool());
+    caps.mesh_shader_tier = feature(
+        &device,
+        D3D12_FEATURE_D3D12_OPTIONS7,
+        D3D12_FEATURE_DATA_D3D12_OPTIONS7::default(),
+    )
+    .map(|options7| {
+        if options7.MeshShaderTier == D3D12_MESH_SHADER_TIER_NOT_SUPPORTED {
+            0
+        } else {
+            (options7.MeshShaderTier.0 / 10) as u8
+        }
+    });
+    caps.raytracing_tier = feature(
+        &device,
+        D3D12_FEATURE_D3D12_OPTIONS5,
+        D3D12_FEATURE_DATA_D3D12_OPTIONS5::default(),
+    )
+    .map(|options5| match options5.RaytracingTier {
+        D3D12_RAYTRACING_TIER_NOT_SUPPORTED => "0".to_string(),
+        tier => format!("{}.{}", tier.0 / 10, tier.0 % 10),
+    });
+    caps
+}
+
+fn segment(vendor: GpuVendor, name: &str, integrated: bool, virtualized: bool) -> GpuSegment {
+    let upper = name.to_ascii_uppercase();
+    let has = |words: &[&str]| words.iter().any(|word| upper.contains(word));
+    if virtualized || has(&["BASIC RENDER", "VIRTUAL", "VMWARE SVGA", "PARALLELS"]) {
+        return GpuSegment::Virtual;
+    }
+    if integrated {
+        return GpuSegment::Integrated;
+    }
+    match vendor {
+        GpuVendor::Nvidia if has(&["GEFORCE", "TITAN"]) => GpuSegment::Consumer,
+        GpuVendor::Nvidia
+            if has(&[
+                "TESLA", "GRID", " A10", " A16", " A40", " L4", " L40", " T4", " A100", " H100",
+                " H200", " B200",
+            ]) =>
+        {
+            GpuSegment::Datacenter
+        }
+        GpuVendor::Nvidia
+            if has(&["RTX PRO", "QUADRO", "RTX A", " ADA GENERATION", "BLACKWELL"]) =>
+        {
+            GpuSegment::Workstation
+        }
+        GpuVendor::Amd if has(&["RADEON PRO V", "INSTINCT"]) => GpuSegment::Datacenter,
+        GpuVendor::Amd if has(&["RADEON PRO", "FIREPRO"]) => GpuSegment::Workstation,
+        GpuVendor::Amd if has(&["RADEON"]) => GpuSegment::Consumer,
+        GpuVendor::Intel if has(&["ARC PRO"]) => GpuSegment::Workstation,
+        GpuVendor::Intel if has(&["ARC"]) => GpuSegment::Consumer,
+        _ => GpuSegment::Unknown,
+    }
+}
+
+/// Upscalers the adapter can plausibly run. FSR and XeSS (DP4a path) are shader based;
+/// DLSS needs NVIDIA tensor cores, which the RTX name together with DXR support indicates.
+fn upscaler_support(vendor: GpuVendor, name: &str, caps: &D3d12Caps) -> Vec<String> {
+    let mut list = Vec::new();
+    if caps.feature_level.is_none() {
+        return list;
+    }
+    let raytracing = caps
+        .raytracing_tier
+        .as_deref()
+        .is_some_and(|tier| tier != "0");
+    if vendor == GpuVendor::Nvidia && name.to_ascii_uppercase().contains("RTX") && raytracing {
+        list.push("dlss".to_string());
+    }
+    list.push("fsr".to_string());
+    if caps.shader_model_at_least(6, 4) == Some(true) {
+        list.push("xess".to_string());
+    }
+    list
+}
+
+fn frame_generator_support(family: GpuFamily, caps: &D3d12Caps, integrated: bool) -> Vec<String> {
+    let mut list = Vec::new();
+    if matches!(family, GpuFamily::NvidiaRtx40 | GpuFamily::NvidiaRtx50) {
+        list.push("dlss".to_string());
+    }
+    if !integrated && caps.shader_model_at_least(6, 2) == Some(true) {
+        list.push("fsr".to_string());
+    }
+    list
 }
 
 fn system_tool(tool: &str, args: &[&str]) -> Option<String> {
@@ -373,14 +567,30 @@ fn probe_gpus() -> Vec<GpuInfo> {
             "PHYSICAL_DEVICE_TYPE_DISCRETE_GPU" => false,
             _ => integrated,
         };
-        let virtualized = kind == "PHYSICAL_DEVICE_TYPE_VIRTUAL_GPU";
-        let (direct3d12, mesh_shaders, ray_tracing) = query_device_features(&adapter);
+        // 0x1414 is Microsoft (Basic Render Driver, Hyper-V and RemoteFX adapters).
+        let virtualized =
+            kind == "PHYSICAL_DEVICE_TYPE_VIRTUAL_GPU" || description.VendorId == 0x1414;
+        let caps = query_device_features(&adapter);
+        let direct3d12 = caps
+            .feature_level
+            .as_deref()
+            .is_some_and(|level| level.starts_with("12_"));
+        let mesh_shaders = caps.mesh_shader_tier.is_some_and(|tier| tier > 0);
+        let ray_tracing = caps
+            .raytracing_tier
+            .as_deref()
+            .is_some_and(|tier| tier != "0");
+        let family = classify_family(vendor, &name, integrated);
 
         gpus.push(GpuInfo {
             dxgi_budget_mb: budget(&adapter),
             vulkan: vk.map(|(v, _)| v),
+            segment: segment(vendor, &name, integrated, virtualized),
+            upscalers: upscaler_support(vendor, &name, &caps),
+            frame_generators: frame_generator_support(family, &caps, integrated),
+            caps,
             virtualized,
-            family: classify_family(vendor, &name, integrated),
+            family,
             driver_version: read_driver_version(&name),
             shared_memory_mb: description.SharedSystemMemory as u64 / mebibyte,
             counter_instance: format!(
@@ -412,7 +622,64 @@ fn probe_cpu() -> CpuInfo {
         physical_cores: num_cpus::get_physical() as u32,
         avx2: std::arch::is_x86_feature_detected!("avx2"),
         avx512: std::arch::is_x86_feature_detected!("avx512f"),
+        x86_64_v3: std::arch::is_x86_feature_detected!("avx2")
+            && std::arch::is_x86_feature_detected!("bmi1")
+            && std::arch::is_x86_feature_detected!("bmi2")
+            && std::arch::is_x86_feature_detected!("fma")
+            && std::arch::is_x86_feature_detected!("f16c")
+            && std::arch::is_x86_feature_detected!("lzcnt")
+            && std::arch::is_x86_feature_detected!("movbe"),
     }
+}
+
+/// Recognises hypervisors and cloud hosts from the SMBIOS strings Windows copies to the registry.
+fn classify_machine(manufacturer: &str, product: &str) -> (bool, bool) {
+    let text = format!("{manufacturer} {product}").to_ascii_lowercase();
+    let cloud = [
+        "amazon ec2",
+        "google compute engine",
+        "alibaba cloud",
+        "oraclecloud",
+        "digitalocean",
+        "openstack",
+        "shadow",
+    ]
+    .iter()
+    .any(|marker| text.contains(marker));
+    let virtual_machine = cloud
+        || [
+            "virtual machine",
+            "vmware",
+            "virtualbox",
+            "qemu",
+            "kvm",
+            "xen",
+            "parallels",
+            "bochs",
+            "standard pc (",
+        ]
+        .iter()
+        .any(|marker| text.contains(marker));
+    (virtual_machine, cloud)
+}
+
+#[test]
+#[ignore = "prints the local hardware profile"]
+fn print_profile() {
+    println!("{}", serde_json::to_string_pretty(&probe()).unwrap());
+}
+
+#[test]
+fn classifies_machines() {
+    assert_eq!(classify_machine("Amazon EC2", "g5.xlarge"), (true, true));
+    assert_eq!(
+        classify_machine("Microsoft Corporation", "Virtual Machine"),
+        (true, false)
+    );
+    assert_eq!(
+        classify_machine("ASUSTeK COMPUTER INC.", "ROG STRIX B650E-F"),
+        (false, false)
+    );
 }
 
 fn probe_memory() -> MemoryInfo {
@@ -483,8 +750,27 @@ fn probe_system(gpus: &[GpuInfo]) -> SystemInfo {
     let power_known = unsafe { GetSystemPowerStatus(&mut power) }.is_ok();
     let laptop = power_known && power.BatteryFlag & 128 == 0 && power.BatteryFlag != 255;
     let on_battery = power_known && power.ACLineStatus == 0;
+    let bios = RegKey::predef(HKEY_LOCAL_MACHINE).open_subkey(r"HARDWARE\DESCRIPTION\System\BIOS");
+    let bios_value = |name: &str| -> String {
+        bios.as_ref()
+            .ok()
+            .and_then(|key| key.get_value::<String, _>(name).ok())
+            .unwrap_or_default()
+            .chars()
+            .filter(|c| !c.is_control())
+            .take(64)
+            .collect::<String>()
+            .trim()
+            .to_string()
+    };
+    let manufacturer = bios_value("SystemManufacturer");
+    let product = bios_value("SystemProductName");
+    let (virtual_machine, cloud_instance) = classify_machine(&manufacturer, &product);
 
     SystemInfo {
+        machine: format!("{manufacturer} {product}").trim().to_string(),
+        virtual_machine: virtual_machine || gpus.iter().any(|gpu| gpu.virtualized),
+        cloud_instance,
         os_name: format!("{product_name} {display_version}")
             .trim()
             .to_string(),

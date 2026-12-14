@@ -12,15 +12,30 @@ struct Entry {
     description: String,
     settings: Settings,
 }
+pub const schema_version: u32 = 3;
+const largest_remote_catalog: usize = 512 * 1024;
+const catalog_url: &str =
+    "https://raw.githubusercontent.com/lopesdevi/h-unit-launcher/catalog/catalog.json";
+
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Catalog {
-    version: u32,
+    pub schema: u32,
+    pub version: u32,
+    pub published: String,
     entries: Vec<Entry>,
     #[serde(default)]
     pub packages: Vec<crate::packages::Package>,
+    #[serde(default)]
+    pub components: Vec<crate::components::Component>,
+    #[serde(default)]
+    pub dependencies: Vec<crate::components::Dependency>,
+    #[serde(default)]
+    pub graphics: Vec<crate::presets::GraphicsPreset>,
     #[serde(skip_deserializing)]
-    origin: String,
+    pub origin: String,
+    #[serde(skip_deserializing)]
+    pub note: String,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -31,9 +46,15 @@ struct Envelope {
 
 fn parse(bytes: &[u8], origin: &str) -> Result<Catalog, String> {
     let mut data: Catalog = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
-    if data.version == 0 || !(1..=64).contains(&data.entries.len()) {
-        return Err("Catálogo inválido.".into());
+    if data.schema != schema_version
+        || data.version == 0
+        || !(1..=64).contains(&data.entries.len())
+        || data.published.len() != 10
+    {
+        return Err("Catálogo inválido ou de outro esquema.".into());
     }
+    crate::components::validate(&data.components, &data.dependencies)?;
+    crate::presets::validate(&data.graphics)?;
     let mut names = std::collections::HashSet::new();
     for item in &data.entries {
         item.settings.validate()?;
@@ -71,14 +92,14 @@ async fn download() -> Result<Vec<u8>, String> {
         .build()
         .map_err(|e| e.to_string())?;
     let mut response = http
-        .get("https://raw.githubusercontent.com/lopesdevi/h-unit-launcher/catalog/catalog.json")
+        .get(catalog_url)
         .send()
         .await
         .and_then(|r| r.error_for_status())
         .map_err(|e| e.to_string())?;
     let mut data = Vec::new();
     while let Some(chunk) = response.chunk().await.map_err(|e| e.to_string())? {
-        if data.len() + chunk.len() > 65536 {
+        if data.len() + chunk.len() > largest_remote_catalog {
             return Err("Catálogo grande demais.".into());
         }
         data.extend_from_slice(&chunk);
@@ -91,40 +112,67 @@ pub async fn catalog(state: State<'_, StateManager>, refresh: bool) -> Result<Ca
     load(state.base_directory(), refresh).await
 }
 
+pub fn embedded() -> Result<Catalog, String> {
+    parse(include_bytes!("../../catalog/catalog.json"), "Integrado")
+}
+
+fn signing_key() -> Option<&'static str> {
+    option_env!("HUNIT_CATALOG_KEY").filter(|k| !k.is_empty())
+}
+
+/// Newest valid catalog available offline: the embedded copy or the last verified download.
 pub fn cached(base: &std::path::Path) -> Result<Catalog, String> {
-    let mut best = parse(include_bytes!("../../catalog/presets.json"), "Integrado")?;
-    let Some(key) = option_env!("HUNIT_CATALOG_KEY").filter(|k| !k.is_empty()) else {
+    let mut best = embedded()?;
+    let Some(key) = signing_key() else {
+        best.note = "Atualização remota desativada nesta compilação (sem chave pública).".into();
         return Ok(best);
     };
     let path = base.join("catalog.json");
-    if let Ok(cached) = fs::read(&path)
-        .map_err(|e| e.to_string())
-        .and_then(|b| verify(&b, key))
-    {
-        if cached.version >= best.version {
-            best = cached;
+    if let Ok(bytes) = fs::read(&path) {
+        match verify(&bytes, key) {
+            Ok(cached) if cached.version >= best.version => best = cached,
+            Ok(_) => {}
+            Err(_) => best.note = "Cópia local inválida ignorada.".into(),
         }
     }
     Ok(best)
 }
 
+/// With `refresh`, fetches the signed remote catalog. Any download or verification failure
+/// keeps the last valid catalog and reports why in `note`.
 pub async fn load(base: &std::path::Path, refresh: bool) -> Result<Catalog, String> {
     let mut best = cached(base)?;
-    let Some(key) = option_env!("HUNIT_CATALOG_KEY").filter(|k| !k.is_empty()) else {
+    let Some(key) = signing_key() else {
         return Ok(best);
     };
+    if !refresh {
+        return Ok(best);
+    }
     let path = base.join("catalog.json");
-    if refresh {
-        if let Ok(bytes) = download().await {
-            let newer = verify(&bytes, key)?;
-            if newer.version > best.version {
+    match download().await {
+        Err(_) => {
+            best.note = format!(
+                "Sem conexão com o catálogo. Mantida a versão {}.",
+                best.version
+            )
+        }
+        Ok(bytes) => match verify(&bytes, key) {
+            Err(error) => {
+                best.note = format!(
+                    "Catálogo remoto rejeitado ({error}). Mantida a versão {}.",
+                    best.version
+                )
+            }
+            Ok(newer) if newer.version > best.version => {
                 let tmp = path.with_extension("tmp");
-                fs::write(&tmp, bytes)
-                    .and_then(|_| fs::rename(tmp, path))
+                fs::write(&tmp, &bytes)
+                    .and_then(|_| fs::rename(&tmp, &path))
                     .map_err(|e| e.to_string())?;
                 best = newer;
+                best.note = format!("Atualizado para a versão {}.", best.version);
             }
-        }
+            Ok(_) => best.note = format!("Versão {} já é a mais recente.", best.version),
+        },
     }
     Ok(best)
 }
@@ -132,7 +180,7 @@ pub async fn load(base: &std::path::Path, refresh: bool) -> Result<Catalog, Stri
 #[test]
 fn catalog_validation() {
     use ring::signature::{Ed25519KeyPair, KeyPair};
-    let bytes = include_bytes!("../../catalog/presets.json");
+    let bytes = include_bytes!("../../catalog/catalog.json");
     let pair = Ed25519KeyPair::generate_pkcs8(&ring::rand::SystemRandom::new()).unwrap();
     let pair = Ed25519KeyPair::from_pkcs8(pair.as_ref()).unwrap();
     let key = STANDARD.encode(pair.public_key());
@@ -141,4 +189,7 @@ fn catalog_validation() {
     signed["payload"] = STANDARD.encode("changed").into();
     assert!(verify(signed.to_string().as_bytes(), &key).is_err());
     assert!(parse(br#"{"version":1,"entries":[]}"#, "").is_err());
+    let mut older: serde_json::Value = serde_json::from_slice(bytes).unwrap();
+    older["schema"] = 2.into();
+    assert!(parse(older.to_string().as_bytes(), "").is_err());
 }

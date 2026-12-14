@@ -111,6 +111,119 @@ pub fn create_archive(source: &Path, archive_path: &Path, manifest: &[u8]) -> Re
     Ok(())
 }
 
+/// Rejects names Windows would resolve somewhere other than a plain relative file.
+pub fn unsafe_entry_name(name: &str) -> bool {
+    name.len() > 240
+        || name.split('/').count() > 32
+        || name.split('/').any(|part| {
+            let stem = part
+                .split('.')
+                .next()
+                .unwrap_or("")
+                .trim()
+                .to_ascii_uppercase();
+            part.is_empty()
+                || part == ".."
+                || part.ends_with([' ', '.'])
+                || part.contains(['\\', ':', '*', '?', '"', '<', '>', '|'])
+                || part.chars().any(char::is_control)
+                || matches!(
+                    stem.as_str(),
+                    "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
+                )
+                || (stem.starts_with("COM") || stem.starts_with("LPT")) && stem.len() == 4
+        })
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug, PartialEq)]
+pub struct FileRecord {
+    pub path: String,
+    pub bytes: u64,
+    pub sha256: String,
+}
+
+pub struct ExtractLimits {
+    pub entries: usize,
+    pub total_bytes: u64,
+    pub file_bytes: u64,
+}
+
+/// Extracts a component archive into a fresh directory, hashing every file as it is written.
+/// `progress` receives the number of bytes written so far.
+pub fn extract_component(
+    archive_path: &Path,
+    destination: &Path,
+    limits: &ExtractLimits,
+    mut progress: impl FnMut(u64),
+) -> Result<Vec<FileRecord>, String> {
+    use sha2::{Digest, Sha256};
+    let file = fs::File::open(archive_path).map_err(|e| e.to_string())?;
+    let mut archive = zip::ZipArchive::new(file).map_err(|e| format!("ZIP inválido: {e}"))?;
+    if archive.is_empty() || archive.len() > limits.entries {
+        return Err("Quantidade de entradas fora do limite do catálogo.".into());
+    }
+    fs::create_dir(destination).map_err(|e| e.to_string())?;
+    let mut written: u64 = 0;
+    let mut records = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for index in 0..archive.len() {
+        let mut entry = archive.by_index(index).map_err(|e| e.to_string())?;
+        let raw = entry.name().map_err(|e| e.to_string())?.to_string();
+        let name = raw.trim_end_matches('/');
+        let Some(relative) = entry.enclosed_name() else {
+            return Err(format!("Entrada insegura no ZIP: {raw}"));
+        };
+        if entry.is_symlink() || unsafe_entry_name(name) {
+            return Err(format!("Nome inválido no ZIP: {raw}"));
+        }
+        if !seen.insert(name.to_ascii_lowercase()) {
+            return Err(format!("Entrada repetida no ZIP: {raw}"));
+        }
+        let output_path = destination.join(&relative);
+        if entry.is_dir() {
+            fs::create_dir_all(&output_path).map_err(|e| e.to_string())?;
+            continue;
+        }
+        let size = entry.size();
+        if size > limits.file_bytes || written + size > limits.total_bytes {
+            return Err("Tamanho descompactado acima do limite do catálogo.".into());
+        }
+        if let Some(parent) = output_path.parent() {
+            fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        }
+        let mut output = fs::File::create_new(&output_path)
+            .map_err(|e| format!("{}: {e}", output_path.display()))?;
+        let mut hash = Sha256::new();
+        let mut buffer = vec![0u8; 1 << 16];
+        let mut copied: u64 = 0;
+        let mut reader = entry.by_ref().take(size + 1);
+        loop {
+            let count = reader.read(&mut buffer).map_err(|e| e.to_string())?;
+            if count == 0 {
+                break;
+            }
+            copied += count as u64;
+            if copied > size {
+                return Err("Tamanho divergente no ZIP.".into());
+            }
+            hash.update(&buffer[..count]);
+            io::Write::write_all(&mut output, &buffer[..count]).map_err(|e| e.to_string())?;
+            progress(written + copied);
+        }
+        if copied != size {
+            return Err("Tamanho divergente no ZIP.".into());
+        }
+        output.sync_all().map_err(|e| e.to_string())?;
+        written += size;
+        records.push(FileRecord {
+            path: name.to_string(),
+            bytes: size,
+            sha256: hash.finalize().iter().map(|b| format!("{b:02x}")).collect(),
+        });
+    }
+    Ok(records)
+}
+
 pub fn extract_archive(archive_path: &Path, destination: &Path) -> Result<(), String> {
     let file = fs::File::open(archive_path)
         .map_err(|error| format!("{}: {error}", archive_path.display()))?;
@@ -132,27 +245,7 @@ pub fn extract_archive(archive_path: &Path, destination: &Path) -> Result<(), St
         };
         let raw_name = entry.name().map_err(|e| e.to_string())?;
         let name = raw_name.trim_end_matches('/');
-        if entry.is_symlink()
-            || name.len() > 240
-            || name.split('/').count() > 32
-            || name.split('/').any(|part| {
-                let stem = part
-                    .split('.')
-                    .next()
-                    .unwrap_or("")
-                    .trim()
-                    .to_ascii_uppercase();
-                part.is_empty()
-                    || part.ends_with([' ', '.'])
-                    || part.contains(['\\', ':', '*', '?', '"', '<', '>', '|'])
-                    || part.chars().any(char::is_control)
-                    || matches!(
-                        stem.as_str(),
-                        "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
-                    )
-                    || (stem.starts_with("COM") || stem.starts_with("LPT")) && stem.len() == 4
-            })
-        {
+        if entry.is_symlink() || unsafe_entry_name(name) {
             return Err("Nome inválido no ZIP.".into());
         }
         let limit = if name.eq_ignore_ascii_case("backup.json") {
@@ -207,5 +300,39 @@ fn zip_rejects_unsafe_paths() {
         writer.finish().unwrap();
         assert!(extract_archive(&path, &root.join(i.to_string())).is_err());
     }
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn component_extraction_hashes_and_limits() {
+    let root = std::env::temp_dir().join(crate::library::new_identifier());
+    fs::create_dir(&root).unwrap();
+    let path = root.join("c.zip");
+    let mut writer = zip::ZipWriter::new(fs::File::create(&path).unwrap());
+    writer
+        .start_file("bin/tool.exe", SimpleFileOptions::default())
+        .unwrap();
+    io::Write::write_all(&mut writer, b"abc").unwrap();
+    writer
+        .add_directory("data/", SimpleFileOptions::default())
+        .unwrap();
+    writer.finish().unwrap();
+    let limits = ExtractLimits {
+        entries: 10,
+        total_bytes: 1024,
+        file_bytes: 1024,
+    };
+    let records = extract_component(&path, &root.join("out"), &limits, |_| {}).unwrap();
+    assert_eq!(records.len(), 1);
+    assert_eq!(
+        records[0].sha256,
+        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    );
+    assert!(root.join("out/data").is_dir());
+    let tight = ExtractLimits {
+        total_bytes: 2,
+        ..limits
+    };
+    assert!(extract_component(&path, &root.join("out2"), &tight, |_| {}).is_err());
     fs::remove_dir_all(root).unwrap();
 }

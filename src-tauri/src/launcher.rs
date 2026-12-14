@@ -81,14 +81,29 @@ fn spawn(
     entry: &GameEntry,
     profile: &Profile,
     config: Option<std::path::PathBuf>,
+    plan: Option<&crate::adapters::LaunchPlan>,
 ) -> Result<Child, String> {
-    let mut command = Command::new(&entry.executable);
-    command
-        .args(split_arguments(&profile.arguments))
-        .creation_flags(priority_flag(&profile.priority));
-    if !entry.working_directory.is_empty() {
-        command.current_dir(&entry.working_directory);
-    }
+    let mut command = match plan {
+        // A compatibility runtime starts the title itself; title arguments are part of the plan.
+        Some(plan) => {
+            let mut command = Command::new(&plan.program);
+            command.args(&plan.args).current_dir(&plan.cwd);
+            for (name, value) in &plan.env {
+                command.env(name, value);
+            }
+            command
+        }
+        None => {
+            let mut command = Command::new(&entry.executable);
+            command.args(split_arguments(&profile.arguments));
+            if !entry.working_directory.is_empty() {
+                command.current_dir(&entry.working_directory);
+            }
+            command
+        }
+    };
+    command.creation_flags(priority_flag(&profile.priority));
+    // Profile variables come last so a user override wins over the runtime defaults.
     for variable in &profile.environment {
         command.env(&variable.name, &variable.value);
     }
@@ -104,6 +119,7 @@ fn spawn(
     })
 }
 
+#[allow(clippy::too_many_arguments)]
 fn finish_session(
     app: &AppHandle,
     entry: &GameEntry,
@@ -112,6 +128,7 @@ fn finish_session(
     exit_code: i64,
     capture: Result<Option<crate::frames::Capture>, String>,
     config_id: Option<String>,
+    target: &str,
 ) {
     let state = app.state::<StateManager>();
     let stats = app.state::<MonitorManager>().end_session();
@@ -163,7 +180,7 @@ fn finish_session(
     let diagnosis = if state.take_stop_request() {
         diagnostics::forced_stop(exit_code)
     } else {
-        diagnostics::explain_exit(exit_code, Path::new(&entry.executable), started_at)
+        diagnostics::explain_exit(exit_code, Path::new(target), started_at)
     };
     let _ = app.emit(
         "game_exited",
@@ -195,16 +212,28 @@ pub fn launch(app: &AppHandle, entry_id: &str) -> Result<RunningGame, String> {
         .cloned()
         .ok_or("O perfil ativo não existe.")?;
     crate::library::validate_profile(&profile)?;
-    let config = crate::studio::prepare(&state, &entry)?;
-    apply_gpu_preference(&entry.executable, &profile.gpu_preference)?;
-    apply_compatibility_flags(&entry.executable, &profile)?;
+    let plan = crate::adapters::plan(&state, &entry, &profile)?;
+    let config = if plan.is_none() {
+        crate::studio::prepare(&state, &entry)?
+    } else {
+        None
+    };
+    let target = plan
+        .as_ref()
+        .map(|p| p.program.display().to_string())
+        .unwrap_or_else(|| entry.executable.clone());
+    apply_gpu_preference(&target, &profile.gpu_preference)?;
+    apply_compatibility_flags(&target, &profile)?;
 
     state.take_stop_request();
-    let config_id = config
-        .as_ref()
-        .and_then(|p| p.file_stem())
-        .map(|v| v.to_string_lossy().into_owned());
-    let mut child = spawn(&entry, &profile, config)?;
+    let config_id = match &plan {
+        Some(plan) => Some(plan.label.clone()),
+        None => config
+            .as_ref()
+            .and_then(|p| p.file_stem())
+            .map(|v| v.to_string_lossy().into_owned()),
+    };
+    let mut child = spawn(&entry, &profile, config, plan.as_ref())?;
     let running = RunningGame {
         entry_id: entry.id.clone(),
         process_id: child.id(),
@@ -233,6 +262,7 @@ pub fn launch(app: &AppHandle, entry_id: &str) -> Result<RunningGame, String> {
             exit_code,
             capture,
             config_id,
+            &target,
         );
     });
     Ok(running)

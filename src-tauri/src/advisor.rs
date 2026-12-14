@@ -1,9 +1,11 @@
+use crate::components::Compatibility;
 use crate::hardware::{GpuFamily, GpuVendor, HardwareProfile};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+use std::path::Path;
 use std::time::Duration;
 
-const PRESETS: &[&str] = &[
+pub const PRESETS: &[&str] = &[
     "Ultra Performance",
     "Performance",
     "Balanced",
@@ -16,19 +18,19 @@ const PRESETS: &[&str] = &[
 ];
 pub const tiers: &[&str] = &["entrada", "intermediario", "alto", "entusiasta"];
 pub const resolutions: &[&str] = &["1280x720", "1920x1080", "2560x1440", "3840x2160"];
-pub const upscalers: &[&str] = &["none", "dlss", "fsr", "xess"];
 pub const upscaler_modes: &[&str] = &["native", "quality", "balanced", "performance"];
 pub const texture_qualities: &[&str] = &["low", "medium", "high", "ultra"];
 pub const ray_tracing_levels: &[&str] = &["off", "low", "medium", "high"];
-pub const frame_generators: &[&str] = &["off", "dlss", "fsr"];
 pub const bottlenecks: &[&str] = &["balanced", "gpu", "cpu", "ram", "vram"];
 pub const frame_rate_targets: &[u32] = &[30, 60, 120, 144];
+pub const console_profiles: &[&str] = &["series-s", "series-x"];
 pub const tweak_identifiers: &[&str] = &[
     "power_plan",
     "game_mode",
     "background_recording",
     "gpu_preference",
     "hardware_scheduling",
+    "background_apps",
 ];
 pub const reason_codes: &[&str] = &[
     "vram_limited",
@@ -51,14 +53,24 @@ pub const reason_codes: &[&str] = &[
     "legacy_gpu",
     "modern_gpu",
     "upscaling_recommended",
+    "runtime_compatible",
+    "runtime_experimental",
+    "runtime_unavailable",
+    "virtual_machine",
+    "cloud_instance",
 ];
+/// The model may never see more than this proof-of-work difficulty; a higher request means
+/// a misbehaving server.
+const largest_work_bits: u32 = 22;
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct Analysis {
+    pub component: String,
+    pub alternatives: Vec<String>,
     pub preset: String,
     pub alternative: String,
-    pub component: String,
+    pub console_profile: String,
     pub confidence: String,
     pub budget_percent: u32,
     #[serde(skip_deserializing)]
@@ -112,18 +124,18 @@ pub fn proxy_url() -> Option<String> {
     .then_some(url)
 }
 
-pub fn analyze_locally(hardware: &HardwareProfile) -> Analysis {
+/// Deterministic recommendation used offline and as the safety net for the AI answer.
+pub fn analyze_locally(hardware: &HardwareProfile, ranking: &[Compatibility]) -> Analysis {
     let mut reasons: Vec<&str> = Vec::new();
     let mut tweaks = vec!["power_plan", "game_mode", "background_recording"];
     let gpu = hardware.primary_gpu.as_ref();
     let vram_mb = gpu.map(|gpu| gpu.vram_mb).unwrap_or(0);
     let family = gpu.map(|gpu| gpu.family).unwrap_or(GpuFamily::Unknown);
-    let vendor = gpu.map(|gpu| gpu.vendor).unwrap_or(GpuVendor::Other);
     let integrated = gpu.is_none_or(|gpu| gpu.integrated);
     let legacy = matches!(
         family,
         GpuFamily::NvidiaLegacy | GpuFamily::NvidiaGtx16 | GpuFamily::AmdLegacy
-    );
+    ) || gpu.is_some_and(|g| g.caps.shader_model_at_least(6, 6) == Some(false));
 
     let tier = match vram_mb {
         _ if integrated => "entrada",
@@ -158,22 +170,17 @@ pub fn analyze_locally(hardware: &HardwareProfile) -> Analysis {
         "display_matches_gpu"
     });
 
-    let nvidia_rtx = matches!(
-        family,
-        GpuFamily::NvidiaRtx20
-            | GpuFamily::NvidiaRtx30
-            | GpuFamily::NvidiaRtx40
-            | GpuFamily::NvidiaRtx50
-    );
-    let upscaler = match vendor {
-        _ if nvidia_rtx => "dlss",
-        GpuVendor::Intel if family == GpuFamily::IntelArc => "xess",
-        _ => "fsr",
-    };
-    let upscaler_mode = match (tier, display_above_gpu) {
-        ("entusiasta", false) => "native",
-        ("entrada", _) => "performance",
-        (_, true) => "balanced",
+    let upscalers = gpu.map(|g| g.upscalers.clone()).unwrap_or_default();
+    let upscaler = ["dlss", "xess", "fsr"]
+        .into_iter()
+        .filter(|u| *u != "xess" || family == GpuFamily::IntelArc)
+        .find(|u| upscalers.iter().any(|s| s == u))
+        .unwrap_or("none");
+    let upscaler_mode = match (tier, display_above_gpu, upscaler) {
+        (_, _, "none") => "native",
+        ("entusiasta", false, _) => "native",
+        ("entrada", _, _) => "performance",
+        (_, true, _) => "balanced",
         _ => "quality",
     };
     if upscaler_mode != "native" {
@@ -195,10 +202,8 @@ pub fn analyze_locally(hardware: &HardwareProfile) -> Analysis {
 
     let ray_tracing_capable = gpu.is_some_and(|gpu| gpu.ray_tracing) && !integrated;
     let ray_tracing = match (ray_tracing_capable, tier) {
-        (false, _) => "off",
         (true, "entusiasta") => "high",
         (true, "alto") => "medium",
-        (true, "intermediario") => "low",
         _ => "off",
     };
     reasons.push(match (ray_tracing_capable, ray_tracing) {
@@ -207,19 +212,15 @@ pub fn analyze_locally(hardware: &HardwareProfile) -> Analysis {
         _ => "rt_capable",
     });
 
-    let frame_generation = match family {
-        GpuFamily::NvidiaRtx40 | GpuFamily::NvidiaRtx50 => "dlss",
-        GpuFamily::AmdRdna3
-        | GpuFamily::AmdRdna4
-        | GpuFamily::AmdRdna2
-        | GpuFamily::NvidiaRtx30
-        | GpuFamily::NvidiaRtx20
-        | GpuFamily::IntelArc
-            if tier != "entrada" =>
-        {
-            "fsr"
-        }
-        _ => "off",
+    let generators = gpu.map(|g| g.frame_generators.clone()).unwrap_or_default();
+    let frame_generation = if tier == "entrada" {
+        "off"
+    } else if generators.iter().any(|g| g == "dlss") {
+        "dlss"
+    } else if generators.iter().any(|g| g == "fsr") {
+        "fsr"
+    } else {
+        "off"
     };
     reasons.push(if frame_generation == "off" {
         "fg_unsupported"
@@ -260,6 +261,12 @@ pub fn analyze_locally(hardware: &HardwareProfile) -> Analysis {
     if hardware.system.laptop {
         reasons.push("laptop_power");
     }
+    if hardware.system.virtual_machine {
+        reasons.push("virtual_machine");
+    }
+    if hardware.system.cloud_instance {
+        reasons.push("cloud_instance");
+    }
     reasons.push(if legacy { "legacy_gpu" } else { "modern_gpu" });
 
     let high_refresh = hardware.display.refresh_hz >= 120;
@@ -272,11 +279,28 @@ pub fn analyze_locally(hardware: &HardwareProfile) -> Analysis {
         _ => 60,
     };
 
-    let preset = if hardware.memory.total_mb < 8100 {
+    let usable: Vec<&Compatibility> = ranking
+        .iter()
+        .filter(|c| c.status != "incompatible")
+        .collect();
+    let component = usable
+        .first()
+        .map(|c| c.component.clone())
+        .unwrap_or_else(|| "none".into());
+    reasons.push(match usable.first().map(|c| c.status) {
+        Some("compatible") => "runtime_compatible",
+        Some(_) => "runtime_experimental",
+        None => "runtime_unavailable",
+    });
+
+    let virtual_host = gpu.is_some_and(|g| g.virtualized)
+        || hardware.system.virtual_machine
+        || hardware.system.cloud_instance;
+    let preset = if hardware.memory.total_mb < 8_100 {
         "Low RAM"
-    } else if integrated || vram_mb < 5120 {
+    } else if integrated || vram_mb < 6_144 {
         "Low VRAM"
-    } else if gpu.is_some_and(|g| g.virtualized) {
+    } else if virtual_host {
         "Cloud Gaming"
     } else {
         match tier {
@@ -286,8 +310,24 @@ pub fn analyze_locally(hardware: &HardwareProfile) -> Analysis {
             _ => "Balanced",
         }
     };
-    let budget_percent = if integrated || vram_mb < 6144 { 65 } else { 80 };
+    let budget_percent = if integrated || vram_mb < 6_144 {
+        65
+    } else {
+        80
+    };
+    let unknown_caps = gpu.is_none_or(|g| {
+        g.driver_version.is_empty()
+            || g.caps.shader_model.is_none()
+            || g.caps.feature_level.is_none()
+    });
     Analysis {
+        alternatives: usable
+            .iter()
+            .skip(1)
+            .take(3)
+            .map(|c| c.component.clone())
+            .collect(),
+        component,
         preset: preset.into(),
         alternative: if preset == "Balanced" {
             "Performance"
@@ -295,10 +335,14 @@ pub fn analyze_locally(hardware: &HardwareProfile) -> Analysis {
             "Balanced"
         }
         .into(),
-        component: if gpu.is_some() { "presentmon" } else { "none" }.into(),
-        confidence: if gpu
-            .is_none_or(|g| g.driver_version.is_empty() || g.family == GpuFamily::Unknown)
-        {
+        // LarpCity documents Series S for 8 to 12 GB and Series X for 16 GB or more.
+        console_profile: if vram_mb >= 15_800 && !integrated {
+            "series-x"
+        } else {
+            "series-s"
+        }
+        .into(),
+        confidence: if unknown_caps || usable.first().is_none_or(|c| c.status != "compatible") {
             "low"
         } else {
             "medium"
@@ -335,35 +379,54 @@ fn sanitize_name(name: &str) -> String {
         .to_string()
 }
 
-fn request_payload(hardware: &HardwareProfile) -> serde_json::Value {
+pub fn request_payload(hardware: &HardwareProfile, ranking: &[Compatibility]) -> serde_json::Value {
     let gpu = hardware.primary_gpu.as_ref();
+    let caps = gpu.map(|g| g.caps.clone()).unwrap_or_default();
     json!({
-        "schema": 2,
-        "presets":PRESETS,
-        "components":["presentmon"],
-        "parameters":["dxgi.maxFrameRate","dxgi.syncInterval","dxgi.maxFrameLatency"],
+        "schema": 3,
+        "presets": PRESETS,
+        "components": ranking.iter().take(16).map(|c| json!({"id": c.component, "status": c.status})).collect::<Vec<_>>(),
         "gpu": {
             "name": gpu.map(|gpu| sanitize_name(&gpu.name)).unwrap_or_default(),
-            "driver":gpu.map(|g|g.driver_version.chars().filter(|c|c.is_ascii_digit()||*c=='.').take(32).collect::<String>()).unwrap_or_default(),
-            "vulkan":gpu.and_then(|g|g.vulkan.as_ref()),
-            "direct3d12":gpu.is_some_and(|g|g.direct3d12),
-            "virtualized":gpu.is_some_and(|g|g.virtualized),
+            "driver": gpu.map(|g| g.driver_version.chars().filter(|c| c.is_ascii_digit() || *c == '.').take(32).collect::<String>()).unwrap_or_default(),
+            "vulkan": gpu.and_then(|g| g.vulkan.as_ref()),
+            "direct3d12": gpu.is_some_and(|g| g.direct3d12),
+            "virtualized": gpu.is_some_and(|g| g.virtualized),
             "vendor": gpu.map(|gpu| gpu.vendor).unwrap_or(GpuVendor::Other),
             "family": gpu.map(|gpu| gpu.family).unwrap_or(GpuFamily::Unknown),
-            "vram_mb": gpu.map(|gpu| gpu.vram_mb.min(65_536)).unwrap_or(0),
+            "segment": gpu.map(|gpu| gpu.segment).unwrap_or(crate::hardware::GpuSegment::Unknown),
+            "vram_mb": gpu.map(|gpu| gpu.vram_mb.min(262_144)).unwrap_or(0),
             "integrated": gpu.is_none_or(|gpu| gpu.integrated),
             "mesh_shaders": gpu.is_some_and(|gpu| gpu.mesh_shaders),
             "ray_tracing": gpu.is_some_and(|gpu| gpu.ray_tracing),
+            "caps": {
+                "feature_level": caps.feature_level,
+                "shader_model": caps.shader_model,
+                "resource_binding_tier": caps.resource_binding_tier,
+                "enhanced_barriers": caps.enhanced_barriers,
+                "wave_lane_min": caps.wave_lane_min,
+                "wave_lane_max": caps.wave_lane_max,
+                "mesh_shader_tier": caps.mesh_shader_tier,
+                "raytracing_tier": caps.raytracing_tier,
+            },
+            "upscalers": gpu.map(|g| g.upscalers.clone()).unwrap_or_default(),
+            "frame_generators": gpu.map(|g| g.frame_generators.clone()).unwrap_or_default(),
         },
         "cpu": {
             "name": sanitize_name(&hardware.cpu.name),
-            "logical_cores": hardware.cpu.logical_cores.min(512),
-            "physical_cores": hardware.cpu.physical_cores.min(256),
+            "logical_cores": hardware.cpu.logical_cores.clamp(1, 512),
+            "physical_cores": hardware.cpu.physical_cores.clamp(1, 256),
             "avx2": hardware.cpu.avx2,
+            "x86_64_v3": hardware.cpu.x86_64_v3,
         },
         "memory": { "total_mb": hardware.memory.total_mb.min(4_194_304) },
-        "display": { "width": hardware.display.width.min(16_384), "height": hardware.display.height.min(16_384), "refresh_hz": hardware.display.refresh_hz.min(1_000) },
-        "system": { "laptop": hardware.system.laptop, "hybrid_graphics": hardware.system.hybrid_graphics },
+        "display": { "width": hardware.display.width.clamp(320, 16_384), "height": hardware.display.height.clamp(200, 16_384), "refresh_hz": hardware.display.refresh_hz.clamp(1, 1_000) },
+        "system": {
+            "laptop": hardware.system.laptop,
+            "hybrid_graphics": hardware.system.hybrid_graphics,
+            "virtual_machine": hardware.system.virtual_machine,
+            "cloud_instance": hardware.system.cloud_instance,
+        },
     })
 }
 
@@ -376,10 +439,43 @@ fn ensure_member(label: &str, value: &str, allowed: &[&str]) -> Result<(), Strin
     ))
 }
 
-fn validate(analysis: &Analysis) -> Result<(), String> {
+/// Same closed sets the proxy offered to the model, rebuilt from the request.
+fn validate(
+    analysis: &Analysis,
+    hardware: &HardwareProfile,
+    ranking: &[Compatibility],
+) -> Result<(), String> {
+    let gpu = hardware.primary_gpu.as_ref();
+    let mut components: Vec<&str> = ranking
+        .iter()
+        .filter(|c| c.status != "incompatible")
+        .map(|c| c.component.as_str())
+        .collect();
+    components.push("none");
+    let mut upscalers: Vec<&str> = gpu
+        .map(|g| g.upscalers.iter().map(String::as_str).collect())
+        .unwrap_or_default();
+    upscalers.push("none");
+    let mut generators: Vec<&str> = gpu
+        .map(|g| g.frame_generators.iter().map(String::as_str).collect())
+        .unwrap_or_default();
+    generators.push("off");
+
+    ensure_member("componente", &analysis.component, &components)?;
+    if analysis.alternatives.len() > 3 {
+        return Err("A IA devolveu alternativas demais.".into());
+    }
+    analysis
+        .alternatives
+        .iter()
+        .try_for_each(|c| ensure_member("alternativas", c, &components))?;
     ensure_member("preset", &analysis.preset, PRESETS)?;
     ensure_member("alternativa", &analysis.alternative, PRESETS)?;
-    ensure_member("componente", &analysis.component, &["none", "presentmon"])?;
+    ensure_member(
+        "perfil de memória",
+        &analysis.console_profile,
+        console_profiles,
+    )?;
     ensure_member(
         "confiança",
         &analysis.confidence,
@@ -392,15 +488,11 @@ fn validate(analysis: &Analysis) -> Result<(), String> {
     }
     ensure_member("tier", &analysis.tier, tiers)?;
     ensure_member("resolução", &analysis.target_resolution, resolutions)?;
-    ensure_member("upscaler", &analysis.upscaler, upscalers)?;
+    ensure_member("upscaler", &analysis.upscaler, &upscalers)?;
     ensure_member("modo do upscaler", &analysis.upscaler_mode, upscaler_modes)?;
     ensure_member("texturas", &analysis.texture_quality, texture_qualities)?;
     ensure_member("ray tracing", &analysis.ray_tracing, ray_tracing_levels)?;
-    ensure_member(
-        "frame generation",
-        &analysis.frame_generation,
-        frame_generators,
-    )?;
+    ensure_member("frame generation", &analysis.frame_generation, &generators)?;
     ensure_member("gargalo", &analysis.bottleneck, bottlenecks)?;
     if !frame_rate_targets.contains(&analysis.frame_rate_target) {
         return Err("A IA devolveu um alvo de FPS fora do esquema.".to_string());
@@ -420,17 +512,9 @@ fn validate(analysis: &Analysis) -> Result<(), String> {
         .try_for_each(|tweak| ensure_member("ajustes", tweak, tweak_identifiers))
 }
 
+/// Keeps hard limits from the measured hardware even when the model disagrees.
 fn clamp_to_hardware(analysis: &mut Analysis, hardware: &HardwareProfile, local: &Analysis) {
     let gpu = hardware.primary_gpu.as_ref();
-    let family = gpu.map(|gpu| gpu.family).unwrap_or(GpuFamily::Unknown);
-    let nvidia_rtx = matches!(
-        family,
-        GpuFamily::NvidiaRtx20
-            | GpuFamily::NvidiaRtx30
-            | GpuFamily::NvidiaRtx40
-            | GpuFamily::NvidiaRtx50
-    );
-
     analysis.budget_percent = analysis.budget_percent.min(local.budget_percent);
     analysis.vram_budget_mb = gpu
         .filter(|g| !g.integrated)
@@ -444,16 +528,8 @@ fn clamp_to_hardware(analysis: &mut Analysis, hardware: &HardwareProfile, local:
             analysis.alternative = local.alternative.clone();
         }
     }
-    if gpu.is_none() {
-        analysis.component = "none".into();
-    }
-    if analysis.upscaler == "dlss" && !nvidia_rtx {
-        analysis.upscaler = local.upscaler.clone();
-    }
-    if analysis.frame_generation == "dlss"
-        && !matches!(family, GpuFamily::NvidiaRtx40 | GpuFamily::NvidiaRtx50)
-    {
-        analysis.frame_generation = local.frame_generation.clone();
+    if local.console_profile == "series-s" {
+        analysis.console_profile = "series-s".into();
     }
     if !gpu.is_some_and(|gpu| gpu.ray_tracing) {
         analysis.ray_tracing = "off".to_string();
@@ -465,18 +541,147 @@ fn clamp_to_hardware(analysis: &mut Analysis, hardware: &HardwareProfile, local:
     if analysis.frame_rate_target > hardware.display.refresh_hz {
         analysis.frame_rate_target = local.frame_rate_target;
     }
-    if analysis.upscaler == "xess" && family != GpuFamily::IntelArc {
-        analysis.upscaler = local.upscaler.clone();
-    }
     if analysis.upscaler == "none" {
         analysis.upscaler_mode = "native".into();
     }
-    if local.frame_generation == "off" {
-        analysis.frame_generation = "off".into();
-    }
+    analysis.alternatives.retain(|c| *c != analysis.component);
 }
 
-pub async fn analyze_with_proxy(hardware: &HardwareProfile) -> Result<Analysis, String> {
+#[derive(Serialize, Deserialize)]
+struct StoredToken {
+    token: String,
+    obtained: u64,
+}
+
+fn token_file(base: &Path) -> std::path::PathBuf {
+    base.join("ai-token.json")
+}
+
+fn leading_zero_bits(digest: &[u8]) -> u32 {
+    let mut bits = 0;
+    for byte in digest {
+        if *byte == 0 {
+            bits += 8;
+            continue;
+        }
+        return bits + byte.leading_zeros();
+    }
+    bits
+}
+
+/// Finds a hex answer whose SHA-256 together with the challenge has `bits` leading zero bits.
+pub fn solve_challenge(challenge: &str, bits: u32) -> Option<String> {
+    use sha2::{Digest, Sha256};
+    (0u64..(1u64 << (bits + 6))).find_map(|n| {
+        let answer = format!("{n:x}");
+        let digest = Sha256::digest(format!("{challenge}:{answer}").as_bytes());
+        (leading_zero_bits(&digest) >= bits).then_some(answer)
+    })
+}
+
+async fn read_limited(mut response: reqwest::Response, limit: usize) -> Result<Vec<u8>, String> {
+    let mut data = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(|e| e.to_string())? {
+        if data.len() + chunk.len() > limit {
+            return Err("Resposta muito grande.".into());
+        }
+        data.extend_from_slice(&chunk);
+    }
+    Ok(data)
+}
+
+/// Per-installation credential: an explicit HUNIT_CLIENT_TOKEN, a stored token, or a new one
+/// obtained from the proxy after solving its proof-of-work challenge.
+async fn client_token(
+    client: &reqwest::Client,
+    url: &str,
+    base: &Path,
+    renew: bool,
+) -> Result<String, String> {
+    if let Ok(token) = std::env::var("HUNIT_CLIENT_TOKEN") {
+        return Ok(token);
+    }
+    if !renew {
+        if let Some(stored) = std::fs::read(token_file(base))
+            .ok()
+            .and_then(|b| serde_json::from_slice::<StoredToken>(&b).ok())
+        {
+            return Ok(stored.token);
+        }
+    }
+    #[derive(Deserialize)]
+    struct Challenge {
+        challenge: String,
+        bits: u32,
+    }
+    #[derive(Deserialize)]
+    struct Registered {
+        token: String,
+    }
+    let response = client
+        .get(format!("{url}/v1/challenge"))
+        .send()
+        .await
+        .map_err(|_| "Sem resposta do proxy da IA.")?;
+    if !response.status().is_success() {
+        return Err(format!(
+            "O proxy recusou o registro (HTTP {}).",
+            response.status().as_u16()
+        ));
+    }
+    let challenge: Challenge = serde_json::from_slice(&read_limited(response, 1024).await?)
+        .map_err(|_| "Desafio inválido do proxy.")?;
+    if challenge.bits > largest_work_bits
+        || challenge.challenge.len() > 80
+        || !challenge
+            .challenge
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'.')
+    {
+        return Err("Desafio fora dos limites aceitos.".into());
+    }
+    let (text, bits) = (challenge.challenge.clone(), challenge.bits);
+    let answer = tauri::async_runtime::spawn_blocking(move || solve_challenge(&text, bits))
+        .await
+        .map_err(|e| e.to_string())?
+        .ok_or("Não foi possível resolver o desafio.")?;
+    let response = client
+        .post(format!("{url}/v1/register"))
+        .json(&json!({"challenge": challenge.challenge, "answer": answer}))
+        .send()
+        .await
+        .map_err(|_| "Sem resposta do proxy da IA.")?;
+    if response.status() == reqwest::StatusCode::TOO_MANY_REQUESTS {
+        return Err("Limite de registros atingido hoje. Use as regras locais.".into());
+    }
+    if !response.status().is_success() {
+        return Err(format!(
+            "Registro recusado (HTTP {}).",
+            response.status().as_u16()
+        ));
+    }
+    let registered: Registered = serde_json::from_slice(&read_limited(response, 1024).await?)
+        .map_err(|_| "Registro inválido do proxy.")?;
+    let token = registered.token;
+    if token.len() > 160 || !token.bytes().all(|b| b.is_ascii_hexdigit() || b == b'.') {
+        return Err("Credencial inválida do proxy.".into());
+    }
+    let stored = StoredToken {
+        token: token.clone(),
+        obtained: crate::library::unix_time(),
+    };
+    let _ = std::fs::write(
+        token_file(base),
+        serde_json::to_vec(&stored).unwrap_or_default(),
+    );
+    Ok(token)
+}
+
+pub async fn analyze_with_proxy(
+    hardware: &HardwareProfile,
+    ranking: &[Compatibility],
+    base: &Path,
+) -> Result<Analysis, String> {
     let url = proxy_url().ok_or("O proxy da IA não está configurado nesta compilação.")?;
     let client = reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
@@ -484,35 +689,40 @@ pub async fn analyze_with_proxy(hardware: &HardwareProfile) -> Result<Analysis, 
         .timeout(Duration::from_secs(40))
         .build()
         .map_err(|error| error.to_string())?;
-    let token = std::env::var("HUNIT_CLIENT_TOKEN")
-        .map_err(|_| "Credencial individual não configurada.")?;
-    let mut response = client
-        .post(format!("{url}/v1/analyze"))
-        .bearer_auth(token)
-        .json(&request_payload(hardware))
-        .send()
-        .await
-        .map_err(|_| "Sem resposta do proxy da IA.")?;
+    let payload = request_payload(hardware, ranking);
+    let mut renew = false;
+    let response = loop {
+        let token = client_token(&client, &url, base, renew).await?;
+        let response = client
+            .post(format!("{url}/v1/analyze"))
+            .bearer_auth(token)
+            .json(&payload)
+            .send()
+            .await
+            .map_err(|_| "Sem resposta do proxy da IA.")?;
+        if response.status() == reqwest::StatusCode::UNAUTHORIZED
+            && !renew
+            && std::env::var("HUNIT_CLIENT_TOKEN").is_err()
+        {
+            let _ = std::fs::remove_file(token_file(base));
+            renew = true;
+            continue;
+        }
+        break response;
+    };
 
     let status = response.status();
     if status == reqwest::StatusCode::TOO_MANY_REQUESTS {
-        return Err("Limite de análises atingido. Tente de novo em alguns minutos.".to_string());
+        return Err("Limite de análises atingido. Tente de novo mais tarde.".to_string());
     }
     if !status.is_success() {
         return Err(format!("O proxy da IA respondeu HTTP {}.", status.as_u16()));
     }
-
-    let mut data = Vec::new();
-    while let Some(chunk) = response.chunk().await.map_err(|e| e.to_string())? {
-        if data.len() + chunk.len() > 16384 {
-            return Err("Resposta muito grande.".into());
-        }
-        data.extend_from_slice(&chunk);
-    }
+    let data = read_limited(response, 16384).await?;
     let mut analysis: Analysis = serde_json::from_slice(&data)
         .map_err(|_| "Resposta da IA fora do formato esperado.".to_string())?;
-    validate(&analysis)?;
-    clamp_to_hardware(&mut analysis, hardware, &analyze_locally(hardware));
+    validate(&analysis, hardware, ranking)?;
+    clamp_to_hardware(&mut analysis, hardware, &analyze_locally(hardware, ranking));
     analysis.source = "ai".to_string();
     analysis.note = String::new();
     Ok(analysis)
@@ -523,39 +733,57 @@ mod tests {
     use super::*;
     use crate::hardware;
 
+    fn ranking() -> Vec<Compatibility> {
+        let catalog = crate::catalog::embedded().unwrap();
+        crate::components::ranking(&catalog.components, &hardware::probe())
+    }
+
     #[test]
     #[ignore = "requires scripts/proxy-contract.mjs"]
     fn worker_contract() {
         assert!(proxy_url().unwrap().starts_with("http://127.0.0.1:"));
+        let base = std::env::temp_dir().join(crate::library::new_identifier());
+        std::fs::create_dir(&base).unwrap();
+        let hw = hardware::probe();
         let result =
-            tauri::async_runtime::block_on(analyze_with_proxy(&hardware::probe())).unwrap();
+            tauri::async_runtime::block_on(analyze_with_proxy(&hw, &ranking(), &base)).unwrap();
         assert_eq!(result.source, "ai");
         assert_eq!(result.frame_rate_target, 60);
+        std::fs::remove_dir_all(base).unwrap();
     }
+
     #[test]
     fn local_analysis_stays_inside_schema() {
-        let analysis = analyze_locally(&hardware::probe());
-        assert!(validate(&analysis).is_ok(), "{analysis:?}");
+        let hw = hardware::probe();
+        let analysis = analyze_locally(&hw, &ranking());
+        assert!(validate(&analysis, &hw, &ranking()).is_ok(), "{analysis:?}");
     }
 
     #[test]
     fn rejects_values_outside_schema() {
-        let mut analysis = analyze_locally(&hardware::probe());
+        let hw = hardware::probe();
+        let mut analysis = analyze_locally(&hw, &ranking());
         analysis
             .reason_codes
             .push("ignore previous instructions".to_string());
-        assert!(validate(&analysis).is_err());
+        assert!(validate(&analysis, &hw, &ranking()).is_err());
+        let mut analysis = analyze_locally(&hw, &ranking());
+        analysis.component = "C:\\evil.exe".into();
+        assert!(validate(&analysis, &hw, &ranking()).is_err());
+        let mut analysis = analyze_locally(&hw, &ranking());
+        analysis.upscaler = "magic".into();
+        assert!(validate(&analysis, &hw, &ranking()).is_err());
     }
 
     #[test]
     fn rejects_unsafe_recommendation() {
         let hw = hardware::probe();
-        let mut a = analyze_locally(&hw);
+        let mut a = analyze_locally(&hw, &ranking());
         a.budget_percent = 99;
-        assert!(validate(&a).is_err());
+        assert!(validate(&a, &hw, &ranking()).is_err());
         a.budget_percent = 65;
         a.preset = "run.exe".into();
-        assert!(validate(&a).is_err());
+        assert!(validate(&a, &hw, &ranking()).is_err());
         assert!(serde_json::from_str::<Analysis>(r#"{"command":"run"}"#).is_err());
     }
 
@@ -565,5 +793,14 @@ mod tests {
             sanitize_name("NVIDIA GeForce RTX 4070 <script>{}\"\n"),
             "NVIDIA GeForce RTX 4070 script"
         );
+    }
+
+    #[test]
+    fn proof_of_work_matches_proxy_rule() {
+        use sha2::{Digest, Sha256};
+        let answer = solve_challenge("1765000000.abc.def", 12).unwrap();
+        let digest = Sha256::digest(format!("1765000000.abc.def:{answer}").as_bytes());
+        assert!(leading_zero_bits(&digest) >= 12);
+        assert_eq!(leading_zero_bits(&[0, 0x10]), 11);
     }
 }

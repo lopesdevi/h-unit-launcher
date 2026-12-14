@@ -1,5 +1,8 @@
 name: Release
 
+# Pushing a tag such as v1.0.0 builds, signs and uploads a DRAFT release.
+# A maintainer reviews the draft and publishes it; latest.json only becomes visible
+# to installed launchers after that manual step.
 on:
   push:
     tags: ["v*"]
@@ -9,27 +12,33 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   publish:
-    name: Build, sign and publish
+    name: Build, sign and draft the release
     environment: release
-    runs-on: ${{ vars.AUTHENTICODE == 'true' && 'hunit-signing' || 'windows-latest' }}
+    # thumbprint signing needs the certificate provider on a dedicated self-hosted runner.
+    runs-on: ${{ vars.SIGNING_PROVIDER == 'thumbprint' && 'hunit-signing' || 'windows-latest' }}
+    permissions:
+      contents: write
     env:
       HUNIT_CATALOG_KEY: ${{ vars.HUNIT_CATALOG_KEY }}
       HUNIT_PROXY_URL: ${{ vars.HUNIT_PROXY_URL }}
       CARGO_TARGET_DIR: ${{ github.workspace }}\src-tauri\target
+      SIGNING_PROVIDER: ${{ vars.SIGNING_PROVIDER || 'none' }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
-      - name: Check that the tag matches the app version
+      - name: Check that the tag matches every manifest
         shell: pwsh
         run: |
-          $version = (Select-String -Path src-tauri/Cargo.toml -Pattern '^version = "(.+)"' | Select-Object -First 1).Matches.Groups[1].Value
-          if ("v$version" -ne $env:GITHUB_REF_NAME) {
-            Write-Error "Tag does not match $version"
-            exit 1
+          $cargo = (Select-String -Path src-tauri/Cargo.toml -Pattern '^version = "(.+)"' | Select-Object -First 1).Matches.Groups[1].Value
+          $npm = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          if ("v$cargo" -ne $env:GITHUB_REF_NAME -or "v$npm" -ne $env:GITHUB_REF_NAME) {
+            throw "Tag $env:GITHUB_REF_NAME does not match Cargo $cargo / npm $npm"
           }
 
       - uses: actions/setup-node@v7
@@ -45,30 +54,46 @@ jobs:
       - name: Install the Tauri CLI
         run: npm ci
 
-      - name: Run backend tests
-        working-directory: src-tauri
-        run: cargo test --locked
+      - name: Tests
+        run: |
+          cargo test --locked --manifest-path src-tauri/Cargo.toml
+          node --test scripts/ui.test.mjs
+          node scripts/catalog.mjs
 
-      - name: Build binaries and sign updater package
+      # The bundler calls scripts/sign-file.ps1 for the application binary (after its
+      # bundle-type patch) and for the NSIS installer, then writes the updater signature
+      # over the final, Authenticode-signed installer.
+      - name: Build, Authenticode and updater signature
         shell: pwsh
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-          AUTHENTICODE: ${{ vars.AUTHENTICODE }}
           CERT_HASH: ${{ vars.CERT_HASH }}
+          TIMESTAMP_URL: ${{ vars.TIMESTAMP_URL }}
+          EXPECTED_SIGNER: ${{ vars.EXPECTED_SIGNER }}
+          SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+          SIGNPATH_ORGANIZATION_ID: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          SIGNPATH_PROJECT_SLUG: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          SIGNPATH_SIGNING_POLICY_SLUG: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
         run: |
           $ErrorActionPreference = 'Stop'
-          if (!$env:TAURI_SIGNING_PRIVATE_KEY) { throw 'Missing updater key' }
-          if ($env:AUTHENTICODE -eq 'true') {
-            if ($env:CERT_HASH -notmatch '^[a-fA-F0-9]{40}$') { throw 'Invalid thumbprint' }
-            @{bundle=@{windows=@{certificateThumbprint=$env:CERT_HASH;digestAlgorithm='sha256';timestampUrl='http://timestamp.digicert.com';tsp=$true}}} | ConvertTo-Json -Depth 5 | Set-Content sign.json
-            npm run build -- --config sign.json
-          } else { npm run build }
-          if ($LASTEXITCODE) {throw "Build failed"}
-      - name: Verify and create draft
+          if (!$env:TAURI_SIGNING_PRIVATE_KEY) { throw 'TAURI_SIGNING_PRIVATE_KEY secret is missing.' }
+          if ($env:SIGNING_PROVIDER -in 'thumbprint', 'signpath') {
+            $script = (Resolve-Path scripts/sign-file.ps1).Path
+            $command = @{ cmd = 'powershell.exe'; args = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $script, '%1') }
+            @{ bundle = @{ windows = @{ signCommand = $command } } } | ConvertTo-Json -Depth 6 | Set-Content sign.json -Encoding ascii
+            npx tauri build --ci --config sign.json
+          } elseif ($env:SIGNING_PROVIDER -eq 'none') {
+            npx tauri build --ci
+          } else {
+            throw "Unknown SIGNING_PROVIDER '$env:SIGNING_PROVIDER'."
+          }
+          if ($LASTEXITCODE) { throw 'Build failed' }
+
+      - name: Verify, package and create the draft release
+        shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          AUTHENTICODE: ${{ vars.AUTHENTICODE }}
           CERT_HASH: ${{ vars.CERT_HASH }}
-        shell: pwsh
+          EXPECTED_SIGNER: ${{ vars.EXPECTED_SIGNER }}
         run: ./scripts/package.ps1

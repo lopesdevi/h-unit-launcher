@@ -256,6 +256,61 @@ pub fn create(
     Ok(info)
 }
 
+/// Copies existing folders (for example `saves` and `storage` of another runtime) into a new
+/// backup, one folder per configured save directory, without touching the originals.
+pub fn import_directories(
+    base_directory: &Path,
+    entry: &GameEntry,
+    sources: &[PathBuf],
+    name: &str,
+) -> Result<BackupInfo, String> {
+    if entry.save_directories.len() != sources.len() {
+        return Err(
+            "Use as pastas de save do componente (saves e storage) antes de importar.".into(),
+        );
+    }
+    if let Some(missing) = sources.iter().find(|s| !s.is_dir()) {
+        return Err(format!(
+            "Pasta ausente: {}. saves e storage precisam ser copiadas juntas.",
+            missing.display()
+        ));
+    }
+    let mut info = BackupInfo {
+        id: new_identifier(),
+        name: name.chars().take(60).collect(),
+        created_at: unix_time(),
+        automatic: false,
+        files: 0,
+        bytes: 0,
+        sources: entry.save_directories.clone(),
+        checksum: String::new(),
+        imported: true,
+        profile: entry.active_profile.clone(),
+        details: SaveDetails {
+            source: "Pasta local".into(),
+            license: "Uso local".into(),
+            ..Default::default()
+        },
+    };
+    let directory = backup_directory(base_directory, &entry.id, &info.id)?;
+    let result = (|| {
+        for (index, source) in sources.iter().enumerate() {
+            let copied = copy_directory(source, &directory.join(index.to_string()))?;
+            info.files += copied.files;
+            info.bytes += copied.bytes;
+        }
+        if info.files == 0 {
+            return Err("Nenhum arquivo de save encontrado nessa pasta.".to_string());
+        }
+        info.checksum = checksum(&directory, sources.len())?;
+        write_manifest(&directory, &info)
+    })();
+    if result.is_err() {
+        let _ = fs::remove_dir_all(&directory);
+    }
+    result.map(|_| info)
+}
+
 pub fn discover(entry: &GameEntry) -> Vec<String> {
     use std::os::windows::fs::MetadataExt;
     let mut paths = Vec::new();

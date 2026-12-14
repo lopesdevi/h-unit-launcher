@@ -1,0 +1,1751 @@
+//! Compatibility runtimes distributed by their authors on GitHub Releases.
+//! The catalog lists each authorized source with pinned SHA-256 digests; the launcher
+//! downloads, verifies, extracts and switches versions without running anything
+//! until the user starts a game.
+
+use crate::archive::{extract_component, ExtractLimits, FileRecord};
+use crate::hardware::{GpuVendor, HardwareProfile};
+use crate::library::{new_identifier, unix_time};
+use crate::state::StateManager;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::fs;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
+use tauri::{AppHandle, Emitter, State};
+
+pub const licenses: &[&str] = &[
+    "GPL-3.0-or-later",
+    "GPL-3.0-only",
+    "GPL-2.0-or-later",
+    "LGPL-3.0-or-later",
+    "MIT",
+    "Apache-2.0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "MPL-2.0",
+    "Zlib",
+];
+const vendor_levels: &[&str] = &["tested", "experimental", "unverified", "unsupported"];
+const largest_archive: u64 = 1 << 30;
+const largest_unpacked: u64 = 4 << 30;
+const kept_history: usize = 60;
+
+static busy: AtomicBool = AtomicBool::new(false);
+static cancel_requested: AtomicBool = AtomicBool::new(false);
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct VendorSupport {
+    pub nvidia: String,
+    pub amd: String,
+    pub intel: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Requirements {
+    pub os_build: u32,
+    pub feature_level: String,
+    pub shader_model: String,
+    pub resource_binding_tier: u8,
+    pub enhanced_barriers: bool,
+    pub wave32: bool,
+    pub mesh_shaders: String,
+    pub raytracing: String,
+    pub avx2: bool,
+    pub x86_64_v3: bool,
+}
+
+/// Documented figures only. `None` means the project does not state the value.
+#[derive(Clone, Debug, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct Resources {
+    pub vram_mb: Option<u64>,
+    pub ram_mb: Option<u64>,
+    pub note: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Release {
+    pub version: String,
+    pub tag: String,
+    pub channel: String,
+    pub published: String,
+    pub asset: String,
+    pub url: String,
+    pub sha256: String,
+    pub bytes: u64,
+    pub format: String,
+    pub executable: String,
+    pub entries: u32,
+    pub unpacked_bytes: u64,
+    pub changelog: String,
+}
+
+/// A vendor runtime some components expect beside their executable (Agility SDK, FSR...).
+/// Sources and digests are pinned in the catalog; files land in `<install>/<folder>/<name>`.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Dependency {
+    pub id: String,
+    pub name: String,
+    pub version: String,
+    pub developer: String,
+    pub license: String,
+    pub purpose: String,
+    pub folder: String,
+    pub archive: Option<String>,
+    pub archive_sha256: Option<String>,
+    pub files: Vec<DependencyFile>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DependencyFile {
+    pub name: String,
+    /// Path inside the archive, or an absolute https URL when there is no archive.
+    pub source: String,
+    pub sha256: String,
+}
+
+fn dependency_url_ok(url: &str) -> bool {
+    let Some(rest) = url.strip_prefix("https://") else {
+        return false;
+    };
+    if url.contains("..") || url.contains('?') || url.contains('#') || url.contains('\\') {
+        return false;
+    }
+    if rest.starts_with("api.nuget.org/v3-flatcontainer/") {
+        return true;
+    }
+    let Some(path) = rest.strip_prefix("github.com/") else {
+        return false;
+    };
+    let parts: Vec<&str> = path.split('/').collect();
+    parts.len() >= 5
+        && source_ok(&format!("{}/{}", parts[0], parts[1]))
+        && match parts[2] {
+            "releases" => parts[3] == "download" && parts.len() == 6,
+            // Raw files must be pinned to a full commit hash.
+            "raw" => parts[3].len() == 40 && parts[3].bytes().all(|b| b.is_ascii_hexdigit()),
+            _ => false,
+        }
+}
+
+pub fn validate_dependencies(list: &[Dependency]) -> Result<(), String> {
+    if list.len() > 16 {
+        return Err("Dependências acima do limite.".into());
+    }
+    let mut ids = std::collections::HashSet::new();
+    for d in list {
+        let folder_ok = d.folder.is_empty() || token(&d.folder, 32);
+        let files_ok = !d.files.is_empty()
+            && d.files.len() <= 16
+            && d.files.iter().all(|f| {
+                token(&f.name, 64)
+                    && digest_ok(&f.sha256)
+                    && match &d.archive {
+                        Some(_) => !crate::archive::unsafe_entry_name(&f.source),
+                        None => dependency_url_ok(&f.source),
+                    }
+            });
+        let archive_ok = match (&d.archive, &d.archive_sha256) {
+            (Some(url), Some(hash)) => dependency_url_ok(url) && digest_ok(hash),
+            (None, None) => true,
+            _ => false,
+        };
+        if !(2..=32).contains(&d.id.len())
+            || !d
+                .id
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+            || !ids.insert(d.id.clone())
+            || ![&d.name, &d.version, &d.developer, &d.license, &d.purpose]
+                .iter()
+                .all(|t| plain(t, 200))
+            || !folder_ok
+            || !files_ok
+            || !archive_ok
+        {
+            return Err(format!("Dependência inválida: {}", d.id));
+        }
+    }
+    Ok(())
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Component {
+    pub id: String,
+    pub name: String,
+    pub developer: String,
+    pub source: String,
+    pub license: String,
+    pub description: String,
+    pub adapter: String,
+    pub based_on: Option<String>,
+    pub dependencies: Vec<String>,
+    pub optional_dependencies: Vec<String>,
+    pub vendors: VendorSupport,
+    pub requirements: Requirements,
+    pub minimum: Resources,
+    pub recommended: Resources,
+    pub usage: Resources,
+    pub features: Vec<String>,
+    pub known_issues: Vec<String>,
+    pub stability: String,
+    pub releases: Vec<Release>,
+}
+
+fn plain(text: &str, max: usize) -> bool {
+    !text.trim().is_empty() && text.len() <= max && !text.chars().any(char::is_control)
+}
+
+fn token(text: &str, max: usize) -> bool {
+    (1..=max).contains(&text.len())
+        && text
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"._+-".contains(&b))
+        && !text.starts_with('.')
+}
+
+fn digest_ok(text: &str) -> bool {
+    text.len() == 64 && text.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+fn date_ok(text: &str) -> bool {
+    let parts: Vec<&str> = text.split('-').collect();
+    parts.len() == 3
+        && parts[0].len() == 4
+        && parts[1].len() == 2
+        && parts[2].len() == 2
+        && parts.iter().all(|p| p.bytes().all(|b| b.is_ascii_digit()))
+}
+
+fn relative_ok(path: &str) -> bool {
+    !path.starts_with('/')
+        && !crate::archive::unsafe_entry_name(path)
+        && path.to_ascii_lowercase().ends_with(".exe")
+}
+
+fn source_ok(source: &str) -> bool {
+    let Some((owner, repo)) = source.split_once('/') else {
+        return false;
+    };
+    (1..=39).contains(&owner.len())
+        && owner
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+        && token(repo, 100)
+}
+
+pub fn validate(list: &[Component], dependencies: &[Dependency]) -> Result<(), String> {
+    validate_dependencies(dependencies)?;
+    if list.len() > 48 {
+        return Err("Catálogo de componentes acima do limite.".into());
+    }
+    for c in list {
+        if c.dependencies.len() + c.optional_dependencies.len() > 8
+            || c.dependencies
+                .iter()
+                .chain(&c.optional_dependencies)
+                .any(|id| !dependencies.iter().any(|d| d.id == *id))
+        {
+            return Err(format!("Componente {}: dependência desconhecida.", c.id));
+        }
+    }
+    let mut ids = std::collections::HashSet::new();
+    for c in list {
+        let fail = |what: &str| Err(format!("Componente {}: {what}.", c.id));
+        if !(2..=40).contains(&c.id.len())
+            || !c
+                .id
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+            || !ids.insert(c.id.clone())
+        {
+            return fail("identificador inválido ou repetido");
+        }
+        if !plain(&c.name, 64)
+            || !plain(&c.developer, 96)
+            || !plain(&c.description, 600)
+            || !source_ok(&c.source)
+            || !licenses.contains(&c.license.as_str())
+            || !crate::adapters::ids.contains(&c.adapter.as_str())
+            || !matches!(
+                c.stability.as_str(),
+                "stable" | "experimental" | "prerelease"
+            )
+            || c.based_on.as_deref().is_some_and(|b| !source_ok(b))
+        {
+            return fail("metadados, licença, origem ou adaptador inválidos");
+        }
+        if [&c.vendors.nvidia, &c.vendors.amd, &c.vendors.intel]
+            .iter()
+            .any(|v| !vendor_levels.contains(&v.as_str()))
+        {
+            return fail("suporte por fabricante inválido");
+        }
+        let r = &c.requirements;
+        if !matches!(
+            r.feature_level.as_str(),
+            "11_0" | "11_1" | "12_0" | "12_1" | "12_2"
+        ) || !r.shader_model.starts_with("6.")
+            || r.shader_model.len() != 3
+            || r.resource_binding_tier > 3
+            || !matches!(
+                r.mesh_shaders.as_str(),
+                "required" | "recommended" | "optional"
+            )
+            || !matches!(r.raytracing.as_str(), "required" | "optional")
+        {
+            return fail("requisitos inválidos");
+        }
+        for resources in [&c.minimum, &c.recommended, &c.usage] {
+            if resources.vram_mb.is_some_and(|v| v > 262_144)
+                || resources.ram_mb.is_some_and(|v| v > 1_048_576)
+                || resources.note.len() > 300
+            {
+                return fail("recursos fora dos limites");
+            }
+        }
+        if c.features.len() > 16
+            || c.known_issues.len() > 16
+            || c.features
+                .iter()
+                .chain(&c.known_issues)
+                .any(|t| !plain(t, 300))
+        {
+            return fail("listas de recursos ou problemas inválidas");
+        }
+        if c.releases.is_empty() || c.releases.len() > 12 {
+            return fail("quantidade de versões inválida");
+        }
+        let mut versions = std::collections::HashSet::new();
+        for r in &c.releases {
+            let url = format!(
+                "https://github.com/{}/releases/download/{}/{}",
+                c.source, r.tag, r.asset
+            );
+            let ok = token(&r.version, 48)
+                && versions.insert(r.version.clone())
+                && token(&r.tag, 64)
+                && token(&r.asset, 120)
+                && r.url == url
+                && digest_ok(&r.sha256)
+                && (1..=largest_archive).contains(&r.bytes)
+                && matches!(r.channel.as_str(), "stable" | "prerelease")
+                && date_ok(&r.published)
+                && relative_ok(&r.executable)
+                && r.changelog == format!("https://github.com/{}/releases/tag/{}", c.source, r.tag)
+                && match r.format.as_str() {
+                    "zip" => {
+                        r.asset.to_ascii_lowercase().ends_with(".zip")
+                            && (1..=50_000).contains(&r.entries)
+                            && (1..=largest_unpacked).contains(&r.unpacked_bytes)
+                    }
+                    "exe" => {
+                        r.executable == r.asset && r.entries == 1 && r.unpacked_bytes == r.bytes
+                    }
+                    _ => false,
+                };
+            if !ok {
+                return Err(format!(
+                    "Componente {} {}: versão com origem, hash ou formato inválido.",
+                    c.id, r.version
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+#[derive(Serialize, Clone, Debug)]
+pub struct Requirement {
+    pub key: &'static str,
+    pub label: &'static str,
+    pub required: String,
+    pub measured: String,
+    /// ok, warn, fail or unknown
+    pub status: &'static str,
+}
+
+#[derive(Serialize, Clone, Debug)]
+pub struct Compatibility {
+    pub component: String,
+    /// compatible, experimental, unknown or incompatible
+    pub status: &'static str,
+    pub score: i32,
+    pub gpu: String,
+    pub checks: Vec<Requirement>,
+}
+
+fn level_value(level: &str) -> Option<(u32, u32)> {
+    let (a, b) = level.split_once('_')?;
+    Some((a.parse().ok()?, b.parse().ok()?))
+}
+
+fn yes(value: bool) -> String {
+    if value { "sim" } else { "não" }.to_string()
+}
+
+fn gib(mb: u64) -> String {
+    format!("{:.1} GB", mb as f64 / 1024.0)
+}
+
+pub fn evaluate(c: &Component, hw: &HardwareProfile) -> Compatibility {
+    let mut checks = Vec::new();
+    let mut push = |key, label, required: String, measured: String, status| {
+        checks.push(Requirement {
+            key,
+            label,
+            required,
+            measured,
+            status,
+        })
+    };
+    let r = &c.requirements;
+    let Some(gpu) = hw.primary_gpu.as_ref() else {
+        push(
+            "gpu",
+            "Placa de vídeo",
+            "Direct3D 12".into(),
+            "nenhuma detectada".into(),
+            "fail",
+        );
+        return Compatibility {
+            component: c.id.clone(),
+            status: "incompatible",
+            score: 0,
+            gpu: String::new(),
+            checks,
+        };
+    };
+    let vendor_level = match gpu.vendor {
+        GpuVendor::Nvidia => c.vendors.nvidia.as_str(),
+        GpuVendor::Amd => c.vendors.amd.as_str(),
+        GpuVendor::Intel => c.vendors.intel.as_str(),
+        GpuVendor::Other => "unsupported",
+    };
+    push(
+        "vendor",
+        "Fabricante da GPU",
+        "documentado pelo projeto".into(),
+        format!("{} · {}", gpu.name, vendor_level),
+        match vendor_level {
+            "tested" => "ok",
+            "unsupported" => "fail",
+            _ => "warn",
+        },
+    );
+    push(
+        "os",
+        "Windows",
+        format!("build {}+", r.os_build),
+        format!("build {}", hw.system.os_build),
+        if hw.system.os_build >= r.os_build {
+            "ok"
+        } else {
+            "fail"
+        },
+    );
+    let caps = &gpu.caps;
+    let measured_level = caps.feature_level.clone();
+    push(
+        "feature_level",
+        "Nível de recursos D3D12",
+        r.feature_level.replace('_', "."),
+        measured_level
+            .as_deref()
+            .map(|l| l.replace('_', "."))
+            .unwrap_or_else(|| "sem resposta".into()),
+        match (
+            measured_level.as_deref().and_then(level_value),
+            level_value(&r.feature_level),
+        ) {
+            (Some(have), Some(need)) if have >= need => "ok",
+            (Some(_), Some(_)) => "fail",
+            _ => "unknown",
+        },
+    );
+    let (major, minor) = r
+        .shader_model
+        .split_once('.')
+        .and_then(|(a, b)| Some((a.parse().ok()?, b.parse().ok()?)))
+        .unwrap_or((6, 0));
+    push(
+        "shader_model",
+        "Shader Model",
+        r.shader_model.clone(),
+        caps.shader_model
+            .clone()
+            .unwrap_or_else(|| "sem resposta".into()),
+        match caps.shader_model_at_least(major, minor) {
+            Some(true) => "ok",
+            Some(false) => "fail",
+            None => "unknown",
+        },
+    );
+    if r.resource_binding_tier > 0 {
+        push(
+            "binding_tier",
+            "Resource Binding Tier",
+            r.resource_binding_tier.to_string(),
+            caps.resource_binding_tier
+                .map(|t| t.to_string())
+                .unwrap_or_else(|| "sem resposta".into()),
+            match caps.resource_binding_tier {
+                Some(t) if t >= r.resource_binding_tier => "ok",
+                Some(_) => "fail",
+                None => "unknown",
+            },
+        );
+    }
+    if r.enhanced_barriers {
+        push(
+            "enhanced_barriers",
+            "Enhanced barriers",
+            "sim".into(),
+            caps.enhanced_barriers
+                .map(yes)
+                .unwrap_or_else(|| "sem resposta do runtime".into()),
+            match caps.enhanced_barriers {
+                Some(true) => "ok",
+                Some(false) => "fail",
+                None => "unknown",
+            },
+        );
+    }
+    if r.wave32 {
+        push(
+            "wave32",
+            "Waves de 32 lanes",
+            "32 dentro do intervalo".into(),
+            match (caps.wave_lane_min, caps.wave_lane_max) {
+                (Some(a), Some(b)) => format!("{a}–{b}"),
+                _ => "sem resposta".into(),
+            },
+            match caps.wave32() {
+                Some(true) => "ok",
+                Some(false) => "fail",
+                None => "unknown",
+            },
+        );
+    }
+    let mesh = caps.mesh_shader_tier;
+    push(
+        "mesh_shaders",
+        "Mesh shaders",
+        match r.mesh_shaders.as_str() {
+            "required" => "obrigatório",
+            "recommended" => "recomendado",
+            _ => "opcional",
+        }
+        .into(),
+        mesh.map(|t| {
+            if t > 0 {
+                format!("tier {t}")
+            } else {
+                "não".into()
+            }
+        })
+        .unwrap_or_else(|| "sem resposta".into()),
+        match (r.mesh_shaders.as_str(), mesh) {
+            (_, Some(t)) if t > 0 => "ok",
+            ("required", Some(_)) => "fail",
+            ("recommended", Some(_)) => "warn",
+            ("optional", _) => "ok",
+            _ => "unknown",
+        },
+    );
+    let rt = caps.raytracing_tier.clone();
+    push(
+        "raytracing",
+        "Ray tracing (DXR)",
+        if r.raytracing == "required" {
+            "obrigatório"
+        } else {
+            "opcional"
+        }
+        .into(),
+        rt.as_deref()
+            .map(|t| {
+                if t == "0" {
+                    "não".into()
+                } else {
+                    format!("tier {t}")
+                }
+            })
+            .unwrap_or_else(|| "sem resposta".into()),
+        match (r.raytracing.as_str(), rt.as_deref()) {
+            (_, Some(t)) if t != "0" => "ok",
+            ("required", Some(_)) => "fail",
+            ("required", None) => "unknown",
+            _ => "ok",
+        },
+    );
+    if r.avx2 || r.x86_64_v3 {
+        let (need, have) = if r.x86_64_v3 {
+            ("x86-64-v3", hw.cpu.x86_64_v3)
+        } else {
+            ("AVX2", hw.cpu.avx2)
+        };
+        push(
+            "cpu",
+            "Instruções do processador",
+            need.into(),
+            yes(have),
+            if have { "ok" } else { "fail" },
+        );
+    }
+    let vram = gpu.vram_mb;
+    if let Some(min) = c.minimum.vram_mb.or(c.recommended.vram_mb) {
+        let recommended = c.recommended.vram_mb.unwrap_or(min);
+        push(
+            "vram",
+            "Memória de vídeo",
+            format!("mín. {} · rec. {}", gib(min), gib(recommended)),
+            if gpu.integrated {
+                "compartilhada".into()
+            } else {
+                gib(vram)
+            },
+            if gpu.integrated || vram < min {
+                "fail"
+            } else if vram < recommended {
+                "warn"
+            } else {
+                "ok"
+            },
+        );
+    }
+    let ram = hw.memory.total_mb;
+    if let Some(min) = c.minimum.ram_mb.or(c.recommended.ram_mb) {
+        let recommended = c.recommended.ram_mb.unwrap_or(min);
+        push(
+            "ram",
+            "Memória RAM",
+            format!("mín. {} · rec. {}", gib(min), gib(recommended)),
+            gib(ram),
+            if ram < min {
+                "fail"
+            } else if ram < recommended {
+                "warn"
+            } else {
+                "ok"
+            },
+        );
+    }
+    if gpu.virtualized || hw.system.virtual_machine {
+        push(
+            "virtual",
+            "Ambiente",
+            "GPU física".into(),
+            if hw.system.cloud_instance {
+                "instância de nuvem"
+            } else {
+                "máquina virtual"
+            }
+            .into(),
+            "warn",
+        );
+    }
+    let any = |s: &str| checks.iter().any(|c| c.status == s);
+    let status = if any("fail") {
+        "incompatible"
+    } else if any("unknown") {
+        "unknown"
+    } else if any("warn") || c.stability != "stable" {
+        "experimental"
+    } else {
+        "compatible"
+    };
+    let mut score = match status {
+        "compatible" => 300,
+        "experimental" => 200,
+        "unknown" => 100,
+        _ => 0,
+    };
+    score += match vendor_level {
+        "tested" => 40,
+        "experimental" => 15,
+        _ => 0,
+    };
+    if c.stability == "stable" {
+        score += 10;
+    }
+    if c.releases.iter().any(|r| r.channel == "stable") {
+        score += 5;
+    }
+    Compatibility {
+        component: c.id.clone(),
+        status,
+        score,
+        gpu: gpu.name.clone(),
+        checks,
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Installed {
+    pub component: String,
+    pub version: String,
+    pub sha256: String,
+    pub installed_at: u64,
+    pub files: u64,
+    pub bytes: u64,
+    pub origin: String,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct RuntimeState {
+    pub installed: Vec<Installed>,
+    pub active: BTreeMap<String, String>,
+    pub history: Vec<String>,
+}
+
+fn root(base: &Path) -> PathBuf {
+    base.join("components")
+}
+
+pub fn install_dir(base: &Path, id: &str, version: &str) -> PathBuf {
+    root(base).join(id).join(version)
+}
+
+fn manifest_path(base: &Path, id: &str, version: &str) -> PathBuf {
+    root(base).join(id).join(format!("{version}.files.json"))
+}
+
+fn read_manifest(base: &Path, id: &str, version: &str) -> Result<Vec<FileRecord>, String> {
+    let text = fs::read_to_string(manifest_path(base, id, version))
+        .map_err(|_| "Manifesto da instalação ausente. Reinstale a versão.")?;
+    serde_json::from_str(&text).map_err(|_| "Manifesto da instalação ilegível.".into())
+}
+
+struct Busy;
+impl Busy {
+    fn take() -> Result<Self, String> {
+        if busy.swap(true, Ordering::SeqCst) {
+            return Err("Outra operação de componente está em andamento.".into());
+        }
+        cancel_requested.store(false, Ordering::SeqCst);
+        Ok(Busy)
+    }
+}
+impl Drop for Busy {
+    fn drop(&mut self) {
+        busy.store(false, Ordering::SeqCst);
+    }
+}
+
+#[derive(Serialize, Clone)]
+struct Progress<'a> {
+    id: &'a str,
+    version: &'a str,
+    stage: &'a str,
+    done: u64,
+    total: u64,
+}
+
+fn emit(app: Option<&AppHandle>, id: &str, version: &str, stage: &str, done: u64, total: u64) {
+    if let Some(app) = app {
+        let _ = app.emit(
+            "component-progress",
+            Progress {
+                id,
+                version,
+                stage,
+                done,
+                total,
+            },
+        );
+    }
+}
+
+fn redirect_policy() -> reqwest::redirect::Policy {
+    reqwest::redirect::Policy::custom(|attempt| {
+        let url = attempt.url();
+        if attempt.previous().len() <= 4
+            && url.scheme() == "https"
+            && url.port().is_none()
+            && matches!(
+                url.host_str(),
+                Some(
+                    "github.com"
+                        | "release-assets.githubusercontent.com"
+                        | "objects.githubusercontent.com"
+                        | "raw.githubusercontent.com"
+                        | "api.nuget.org"
+                )
+            )
+        {
+            attempt.follow()
+        } else {
+            attempt.stop()
+        }
+    })
+}
+
+/// Streams a pinned file to disk while hashing it. `exact` enforces the catalog size,
+/// `limit` caps files whose size the catalog does not record.
+async fn fetch(
+    url: &str,
+    target: &Path,
+    sha256: &str,
+    exact: Option<u64>,
+    limit: u64,
+    mut progress: impl FnMut(u64, u64),
+) -> Result<(), String> {
+    use sha2::{Digest, Sha256};
+    let client = reqwest::Client::builder()
+        .connect_timeout(Duration::from_secs(20))
+        .read_timeout(Duration::from_secs(60))
+        .redirect(redirect_policy())
+        .user_agent(concat!("h-unit-launcher/", env!("CARGO_PKG_VERSION")))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let mut response = client
+        .get(url)
+        .send()
+        .await
+        .map_err(|_| "Falha na conexão com a origem autorizada.")?;
+    if !response.status().is_success() {
+        return Err(format!(
+            "A origem respondeu HTTP {}.",
+            response.status().as_u16()
+        ));
+    }
+    let expected = exact.or(response.content_length()).unwrap_or(0);
+    if exact.is_some_and(|n| response.content_length().is_some_and(|m| m != n))
+        || response.content_length().is_some_and(|n| n > limit)
+    {
+        return Err("Tamanho publicado difere do catálogo. Download cancelado.".into());
+    }
+    let mut file = fs::File::create_new(target).map_err(|e| e.to_string())?;
+    let mut hash = Sha256::new();
+    let mut received: u64 = 0;
+    let mut reported = u64::MAX;
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|_| "Download interrompido.")?
+    {
+        if cancel_requested.load(Ordering::SeqCst) {
+            return Err("Download cancelado.".into());
+        }
+        received += chunk.len() as u64;
+        if received > exact.unwrap_or(limit) {
+            return Err("O arquivo excedeu o tamanho permitido.".into());
+        }
+        hash.update(&chunk);
+        file.write_all(&chunk).map_err(|e| e.to_string())?;
+        let step = if let Some(percent) = (received * 100).checked_div(expected) {
+            percent
+        } else {
+            received >> 20
+        };
+        if step != reported {
+            reported = step;
+            progress(received, expected);
+        }
+    }
+    file.sync_all().map_err(|e| e.to_string())?;
+    let digest: String = hash.finalize().iter().map(|b| format!("{b:02x}")).collect();
+    if exact.is_some_and(|n| received != n) || digest != sha256 {
+        return Err("SHA-256 diferente do catálogo. O arquivo foi descartado.".into());
+    }
+    Ok(())
+}
+
+async fn download(
+    app: Option<&AppHandle>,
+    c: &Component,
+    r: &Release,
+    target: &Path,
+) -> Result<(), String> {
+    fetch(
+        &r.url,
+        target,
+        &r.sha256,
+        Some(r.bytes),
+        r.bytes,
+        |done, total| emit(app, &c.id, &r.version, "download", done, total),
+    )
+    .await
+}
+
+const largest_dependency: u64 = 256 << 20;
+
+/// Downloads the pinned files of one dependency into an installed component version.
+pub async fn install_dependency(
+    app: Option<&AppHandle>,
+    base: &Path,
+    c: &Component,
+    version: &str,
+    d: &Dependency,
+) -> Result<(), String> {
+    use sha2::{Digest, Sha256};
+    use std::io::Read;
+    let install = install_dir(base, &c.id, version);
+    if !install.is_dir() {
+        return Err("Versão não instalada.".into());
+    }
+    let folder = if d.folder.is_empty() {
+        install.clone()
+    } else {
+        install.join(&d.folder)
+    };
+    fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+    let downloads = root(base).join(".downloads");
+    fs::create_dir_all(&downloads).map_err(|e| e.to_string())?;
+    let mut staged: Vec<(PathBuf, PathBuf)> = Vec::new();
+    let result = async {
+        if let (Some(url), Some(sha)) = (&d.archive, &d.archive_sha256) {
+            let archive = downloads.join(format!("{}.part", new_identifier()));
+            let fetched = fetch(
+                url,
+                &archive,
+                sha,
+                None,
+                largest_dependency,
+                |done, total| {
+                    emit(
+                        app,
+                        &c.id,
+                        version,
+                        &format!("dependency:{}", d.id),
+                        done,
+                        total,
+                    )
+                },
+            )
+            .await;
+            if let Err(error) = fetched {
+                let _ = fs::remove_file(&archive);
+                return Err(error);
+            }
+            let opened = (|| -> Result<(), String> {
+                let mut zip =
+                    zip::ZipArchive::new(fs::File::open(&archive).map_err(|e| e.to_string())?)
+                        .map_err(|e| e.to_string())?;
+                for file in &d.files {
+                    let mut entry = zip
+                        .by_name(&file.source)
+                        .map_err(|_| format!("{} ausente no pacote de {}.", file.source, d.name))?;
+                    if entry.size() > largest_dependency {
+                        return Err("Arquivo de dependência grande demais.".into());
+                    }
+                    let mut data = Vec::with_capacity(entry.size() as usize);
+                    entry
+                        .by_ref()
+                        .take(largest_dependency)
+                        .read_to_end(&mut data)
+                        .map_err(|e| e.to_string())?;
+                    let digest: String = Sha256::digest(&data)
+                        .iter()
+                        .map(|b| format!("{b:02x}"))
+                        .collect();
+                    if digest != file.sha256 {
+                        return Err(format!("SHA-256 de {} difere do catálogo.", file.name));
+                    }
+                    let part = folder.join(format!("{}.{}.part", file.name, new_identifier()));
+                    fs::write(&part, &data).map_err(|e| e.to_string())?;
+                    staged.push((part, folder.join(&file.name)));
+                }
+                Ok(())
+            })();
+            let _ = fs::remove_file(&archive);
+            opened?;
+        } else {
+            for file in &d.files {
+                let part = folder.join(format!("{}.{}.part", file.name, new_identifier()));
+                let fetched = fetch(
+                    &file.source,
+                    &part,
+                    &file.sha256,
+                    None,
+                    largest_dependency,
+                    |done, total| {
+                        emit(
+                            app,
+                            &c.id,
+                            version,
+                            &format!("dependency:{}", d.id),
+                            done,
+                            total,
+                        )
+                    },
+                )
+                .await;
+                if let Err(error) = fetched {
+                    let _ = fs::remove_file(&part);
+                    return Err(error);
+                }
+                staged.push((part, folder.join(&file.name)));
+            }
+        }
+        // Publish only after every file of the dependency verified.
+        for (part, target) in &staged {
+            fs::rename(part, target).map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    }
+    .await;
+    for (part, _) in &staged {
+        let _ = fs::remove_file(part);
+    }
+    result
+}
+
+#[derive(Serialize, Clone, Debug)]
+pub struct DependencyStatus {
+    pub id: String,
+    pub required: bool,
+    pub installed: bool,
+}
+
+/// Presence check by file name; the files were hashed when they were installed.
+pub fn dependency_status(
+    base: &Path,
+    c: &Component,
+    version: &str,
+    list: &[Dependency],
+) -> Vec<DependencyStatus> {
+    let install = install_dir(base, &c.id, version);
+    c.dependencies
+        .iter()
+        .map(|id| (id, true))
+        .chain(c.optional_dependencies.iter().map(|id| (id, false)))
+        .filter_map(|(id, required)| {
+            let d = list.iter().find(|d| d.id == *id)?;
+            let folder = if d.folder.is_empty() {
+                install.clone()
+            } else {
+                install.join(&d.folder)
+            };
+            Some(DependencyStatus {
+                id: id.clone(),
+                required,
+                installed: d.files.iter().all(|f| folder.join(&f.name).is_file()),
+            })
+        })
+        .collect()
+}
+
+fn hash_file(path: &Path) -> Result<String, String> {
+    crate::studio::file_hash(path)
+}
+
+pub fn sha256_bytes(data: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(data)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+pub fn sha256_text(text: &str) -> String {
+    sha256_bytes(text.as_bytes())
+}
+
+/// Unpacks a verified asset into `components/<id>/<version>` and records every file hash.
+fn unpack(
+    app: Option<&AppHandle>,
+    base: &Path,
+    c: &Component,
+    r: &Release,
+    asset: &Path,
+) -> Result<Vec<FileRecord>, String> {
+    let destination = install_dir(base, &c.id, &r.version);
+    if destination.exists() {
+        return Err("Esta versão já está instalada.".into());
+    }
+    let parent = destination.parent().ok_or("Pasta inválida.")?;
+    fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    let staging = parent.join(format!(".staging-{}", new_identifier()));
+    let result = (|| {
+        let records = if r.format == "zip" {
+            let limits = ExtractLimits {
+                entries: r.entries as usize,
+                total_bytes: r.unpacked_bytes,
+                file_bytes: r.unpacked_bytes,
+            };
+            extract_component(asset, &staging, &limits, |done| {
+                emit(app, &c.id, &r.version, "extract", done, r.unpacked_bytes)
+            })?
+        } else {
+            fs::create_dir(&staging).map_err(|e| e.to_string())?;
+            fs::copy(asset, staging.join(&r.asset)).map_err(|e| e.to_string())?;
+            vec![FileRecord {
+                path: r.asset.clone(),
+                bytes: r.bytes,
+                sha256: r.sha256.clone(),
+            }]
+        };
+        let main = staging.join(&r.executable);
+        let data = fs::read(&main).map_err(|_| format!("O pacote não contém {}.", r.executable))?;
+        if !goblin::pe::PE::parse(&data)
+            .is_ok_and(|pe| !pe.is_lib && pe.header.coff_header.machine == 0x8664)
+        {
+            return Err("O executável principal não é um PE x64 válido.".into());
+        }
+        fs::write(
+            manifest_path(base, &c.id, &r.version),
+            serde_json::to_vec(&records).map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| e.to_string())?;
+        fs::rename(&staging, &destination).map_err(|e| e.to_string())?;
+        Ok(records)
+    })();
+    if result.is_err() {
+        let _ = fs::remove_dir_all(&staging);
+        let _ = fs::remove_file(manifest_path(base, &c.id, &r.version));
+    }
+    result
+}
+
+fn log(state: &mut RuntimeState, action: &str, id: &str, version: &str) {
+    state
+        .history
+        .insert(0, format!("{} · {action} · {id} · {version}", unix_time()));
+    state.history.truncate(kept_history);
+}
+
+fn find<'a>(list: &'a [Component], id: &str) -> Result<&'a Component, String> {
+    list.iter()
+        .find(|c| c.id == id)
+        .ok_or_else(|| "Componente fora do catálogo autorizado.".to_string())
+}
+
+fn release<'a>(c: &'a Component, version: Option<&str>) -> Result<&'a Release, String> {
+    match version {
+        Some(v) => c.releases.iter().find(|r| r.version == v),
+        None => c
+            .releases
+            .iter()
+            .find(|r| r.channel == "stable")
+            .or(c.releases.first()),
+    }
+    .ok_or_else(|| "Versão fora do catálogo.".to_string())
+}
+
+pub async fn install(
+    app: Option<&AppHandle>,
+    state: &StateManager,
+    list: &[Component],
+    id: &str,
+    version: Option<&str>,
+    local: Option<&Path>,
+) -> Result<(), String> {
+    let _guard = Busy::take()?;
+    let c = find(list, id)?;
+    let base = state.base_directory().to_path_buf();
+    let downloads = root(&base).join(".downloads");
+    fs::create_dir_all(&downloads).map_err(|e| e.to_string())?;
+    let (r, asset, origin) = if let Some(path) = local {
+        // Local import is accepted only when the file is byte-identical to a catalog release.
+        let size = fs::metadata(path).map_err(|e| e.to_string())?.len();
+        let digest = hash_file(path)?;
+        let r = c
+            .releases
+            .iter()
+            .find(|r| r.sha256 == digest && r.bytes == size)
+            .ok_or("O arquivo não corresponde a nenhuma versão autorizada deste componente.")?;
+        if version.is_some_and(|v| v != r.version) {
+            return Err(format!("O arquivo corresponde à versão {}.", r.version));
+        }
+        (r, path.to_path_buf(), "import")
+    } else {
+        let r = release(c, version)?;
+        let needed = (r.bytes + r.unpacked_bytes) / (1 << 20) + 512;
+        if crate::hardware::free_space_mb(&base) < needed {
+            return Err(format!(
+                "Espaço insuficiente: são necessários cerca de {needed} MB."
+            ));
+        }
+        let target = downloads.join(format!("{}.part", new_identifier()));
+        if let Err(error) = download(app, c, r, &target).await {
+            let _ = fs::remove_file(&target);
+            return Err(error);
+        }
+        (r, target, "download")
+    };
+    if state
+        .snapshot()
+        .runtimes
+        .installed
+        .iter()
+        .any(|i| i.component == c.id && i.version == r.version)
+    {
+        if origin == "download" {
+            let _ = fs::remove_file(&asset);
+        }
+        return Err("Esta versão já está instalada.".into());
+    }
+    emit(app, &c.id, &r.version, "verify", 0, 1);
+    let unpacked = unpack(app, &base, c, r, &asset);
+    if origin == "download" {
+        let _ = fs::remove_file(&asset);
+    }
+    let records = unpacked?;
+    let entry = Installed {
+        component: c.id.clone(),
+        version: r.version.clone(),
+        sha256: r.sha256.clone(),
+        installed_at: unix_time(),
+        files: records.len() as u64,
+        bytes: records.iter().map(|f| f.bytes).sum(),
+        origin: origin.into(),
+    };
+    let stored = state.update(|db| {
+        let runtimes = &mut db.runtimes;
+        runtimes.installed.push(entry.clone());
+        runtimes
+            .active
+            .entry(c.id.clone())
+            .or_insert_with(|| r.version.clone());
+        log(runtimes, origin, &c.id, &r.version);
+        Ok(())
+    });
+    if stored.is_err() {
+        let _ = fs::remove_dir_all(install_dir(&base, &c.id, &r.version));
+        let _ = fs::remove_file(manifest_path(&base, &c.id, &r.version));
+    }
+    emit(app, &c.id, &r.version, "done", 1, 1);
+    stored
+}
+
+#[derive(Serialize, Clone, Debug, Default)]
+pub struct Integrity {
+    pub component: String,
+    pub version: String,
+    pub checked: usize,
+    pub missing: Vec<String>,
+    pub modified: Vec<String>,
+    pub settings_changed: Vec<String>,
+    pub ok: bool,
+}
+
+pub fn verify(base: &Path, c: &Component, version: &str) -> Result<Integrity, String> {
+    let directory = install_dir(base, &c.id, version);
+    let records = read_manifest(base, &c.id, version)?;
+    let mutable = crate::adapters::mutable_files(&c.adapter);
+    let mut report = Integrity {
+        component: c.id.clone(),
+        version: version.into(),
+        checked: records.len(),
+        ..Default::default()
+    };
+    for record in &records {
+        let path = directory.join(&record.path);
+        match fs::metadata(&path) {
+            Err(_) => report.missing.push(record.path.clone()),
+            Ok(meta) => {
+                if meta.len() != record.bytes || hash_file(&path)? != record.sha256 {
+                    if mutable.iter().any(|m| record.path.eq_ignore_ascii_case(m)) {
+                        report.settings_changed.push(record.path.clone());
+                    } else {
+                        report.modified.push(record.path.clone());
+                    }
+                }
+            }
+        }
+    }
+    report.ok = report.missing.is_empty() && report.modified.is_empty();
+    Ok(report)
+}
+
+/// Resolves the executable of the active version and checks it against the install manifest.
+pub fn resolve(
+    state: &StateManager,
+    list: &[Component],
+    id: &str,
+) -> Result<(Component, PathBuf, PathBuf), String> {
+    let c = find(list, id)?.clone();
+    let version = state
+        .snapshot()
+        .runtimes
+        .active
+        .get(id)
+        .cloned()
+        .ok_or_else(|| format!("Instale e ative {} em Componentes.", c.name))?;
+    let r = c
+        .releases
+        .iter()
+        .find(|r| r.version == version)
+        .ok_or("A versão ativa saiu do catálogo. Escolha outra versão em Componentes.")?;
+    let base = state.base_directory();
+    let directory = install_dir(base, id, &version);
+    let main = directory.join(&r.executable);
+    let record = read_manifest(base, id, &version)?
+        .into_iter()
+        .find(|f| f.path.eq_ignore_ascii_case(&r.executable))
+        .ok_or("Executável ausente no manifesto.")?;
+    if hash_file(&main)? != record.sha256 {
+        return Err(format!(
+            "{} {version} foi alterado depois da instalação. Verifique ou reinstale em Componentes.",
+            c.name
+        ));
+    }
+    Ok((c, main, directory))
+}
+
+#[derive(Serialize)]
+pub struct Inventory {
+    components: Vec<Component>,
+    dependencies: Vec<Dependency>,
+    dependency_status: BTreeMap<String, Vec<DependencyStatus>>,
+    compatibility: Vec<Compatibility>,
+    recommended: Option<String>,
+    installed: Vec<Installed>,
+    active: BTreeMap<String, String>,
+    history: Vec<String>,
+    busy: bool,
+    catalog_version: u32,
+    catalog_origin: String,
+}
+
+/// Installs every required dependency that is missing from `version`.
+async fn ensure_required(
+    app: &AppHandle,
+    state: &StateManager,
+    c: &Component,
+    version: &str,
+    list: &[Dependency],
+) -> Result<(), String> {
+    let base = state.base_directory();
+    for status in dependency_status(base, c, version, list) {
+        if !status.required || status.installed {
+            continue;
+        }
+        let d = list
+            .iter()
+            .find(|d| d.id == status.id)
+            .ok_or("Dependência fora do catálogo.")?;
+        install_dependency(Some(app), base, c, version, d)
+            .await
+            .map_err(|e| format!("{} {version} instalado, mas {} falhou: {e}", c.name, d.name))?;
+        state.update(|db| {
+            log(
+                &mut db.runtimes,
+                "dependency",
+                &c.id,
+                &format!("{version}+{}", d.id),
+            );
+            Ok(())
+        })?;
+    }
+    Ok(())
+}
+
+pub fn ranking(list: &[Component], hw: &HardwareProfile) -> Vec<Compatibility> {
+    let mut ranked: Vec<Compatibility> = list.iter().map(|c| evaluate(c, hw)).collect();
+    ranked.sort_by(|a, b| b.score.cmp(&a.score).then(a.component.cmp(&b.component)));
+    ranked
+}
+
+async fn inventory(state: &StateManager) -> Result<Inventory, String> {
+    let catalog = crate::catalog::load(state.base_directory(), false).await?;
+    let hardware = state.hardware();
+    let compatibility = ranking(&catalog.components, &hardware);
+    let runtimes = state.snapshot().runtimes;
+    let dependency_status = runtimes
+        .installed
+        .iter()
+        .filter_map(|i| {
+            let c = catalog.components.iter().find(|c| c.id == i.component)?;
+            Some((
+                format!("{}@{}", i.component, i.version),
+                dependency_status(state.base_directory(), c, &i.version, &catalog.dependencies),
+            ))
+        })
+        .collect();
+    Ok(Inventory {
+        dependencies: catalog.dependencies,
+        dependency_status,
+        recommended: compatibility
+            .first()
+            .filter(|c| c.status != "incompatible")
+            .map(|c| c.component.clone()),
+        compatibility,
+        components: catalog.components,
+        installed: runtimes.installed,
+        active: runtimes.active,
+        history: runtimes.history,
+        busy: busy.load(Ordering::SeqCst),
+        catalog_version: catalog.version,
+        catalog_origin: catalog.origin,
+    })
+}
+
+fn switch(state: &StateManager, c: &Component, version: &str, action: &str) -> Result<(), String> {
+    if !state
+        .snapshot()
+        .runtimes
+        .installed
+        .iter()
+        .any(|i| i.component == c.id && i.version == version)
+    {
+        return Err("Versão não instalada.".into());
+    }
+    let report = verify(state.base_directory(), c, version)?;
+    if !report.ok {
+        return Err(format!(
+            "A versão {version} está incompleta ou alterada ({} ausentes, {} modificados). Reinstale antes de ativar.",
+            report.missing.len(),
+            report.modified.len()
+        ));
+    }
+    state.update(|db| {
+        db.runtimes.active.insert(c.id.clone(), version.into());
+        log(&mut db.runtimes, action, &c.id, version);
+        Ok(())
+    })
+}
+
+/// Version installed before the active one, newest first, used by rollback.
+fn previous_version(state: &StateManager, c: &Component) -> Option<String> {
+    let snapshot = state.snapshot().runtimes;
+    let active = snapshot.active.get(&c.id)?;
+    let order: Vec<&str> = c.releases.iter().map(|r| r.version.as_str()).collect();
+    let position = |v: &str| order.iter().position(|o| *o == v).unwrap_or(usize::MAX);
+    let mut candidates: Vec<&Installed> = snapshot
+        .installed
+        .iter()
+        .filter(|i| i.component == c.id && i.version != *active)
+        .collect();
+    candidates.sort_by_key(|i| position(&i.version));
+    candidates
+        .into_iter()
+        .find(|i| position(&i.version) > position(active))
+        .or_else(|| {
+            snapshot
+                .installed
+                .iter()
+                .filter(|i| i.component == c.id && i.version != *active)
+                .max_by_key(|i| i.installed_at)
+        })
+        .map(|i| i.version.clone())
+}
+
+fn remove(state: &StateManager, c: &Component, version: &str) -> Result<(), String> {
+    let base = state.base_directory();
+    let directory = install_dir(base, &c.id, version);
+    let trash = directory.with_file_name(format!(".removing-{}", new_identifier()));
+    if directory.exists() {
+        fs::rename(&directory, &trash)
+            .map_err(|e| format!("Não foi possível remover (arquivo em uso?): {e}"))?;
+    }
+    let result = state.update(|db| {
+        let runtimes = &mut db.runtimes;
+        runtimes
+            .installed
+            .retain(|i| !(i.component == c.id && i.version == version));
+        if runtimes.active.get(&c.id).is_some_and(|v| v == version) {
+            let fallback = runtimes
+                .installed
+                .iter()
+                .filter(|i| i.component == c.id)
+                .max_by_key(|i| i.installed_at)
+                .map(|i| i.version.clone());
+            match fallback {
+                Some(v) => runtimes.active.insert(c.id.clone(), v),
+                None => runtimes.active.remove(&c.id),
+            };
+        }
+        log(runtimes, "remove", &c.id, version);
+        Ok(())
+    });
+    match result {
+        Ok(()) => {
+            let _ = fs::remove_dir_all(&trash);
+            let _ = fs::remove_file(manifest_path(base, &c.id, version));
+            Ok(())
+        }
+        Err(error) => {
+            let _ = fs::rename(&trash, &directory);
+            Err(error)
+        }
+    }
+}
+
+#[tauri::command]
+pub async fn components(state: State<'_, StateManager>) -> Result<Inventory, String> {
+    inventory(&state).await
+}
+
+/// Opens the release page of a catalog entry. Only URLs that passed catalog validation
+/// (https://github.com/<source>/releases/tag/<tag>) can be opened.
+#[tauri::command]
+pub async fn open_component_link(
+    state: State<'_, StateManager>,
+    id: String,
+    version: Option<String>,
+) -> Result<(), String> {
+    let catalog = crate::catalog::load(state.base_directory(), false).await?;
+    let c = find(&catalog.components, &id)?;
+    let url = match version {
+        Some(v) => release(c, Some(&v))?.changelog.clone(),
+        None => format!("https://github.com/{}", c.source),
+    };
+    crate::process::run_hidden("rundll32.exe", &["url.dll,FileProtocolHandler", &url]).map(|_| ())
+}
+
+#[tauri::command]
+pub async fn component_verify(
+    state: State<'_, StateManager>,
+    id: String,
+    version: String,
+) -> Result<Integrity, String> {
+    let catalog = crate::catalog::load(state.base_directory(), false).await?;
+    let c = find(&catalog.components, &id)?.clone();
+    let base = state.base_directory().to_path_buf();
+    tauri::async_runtime::spawn_blocking(move || verify(&base, &c, &version))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn component_action(
+    app: AppHandle,
+    state: State<'_, StateManager>,
+    action: String,
+    id: String,
+    version: Option<String>,
+    path: Option<String>,
+) -> Result<Inventory, String> {
+    if action == "cancel" {
+        cancel_requested.store(true, Ordering::SeqCst);
+        return inventory(&state).await;
+    }
+    if state.running().is_some() {
+        return Err("Feche o jogo antes de alterar componentes.".into());
+    }
+    let catalog = crate::catalog::load(state.base_directory(), false).await?;
+    let list = catalog.components;
+    let dependencies = catalog.dependencies;
+    let c = find(&list, &id)?.clone();
+    let installed_version = |state: &StateManager, path: Option<&Path>| -> Option<String> {
+        let runtimes = state.snapshot().runtimes;
+        match (version.as_deref(), path) {
+            (Some(v), _) => Some(v.to_string()),
+            (None, Some(p)) => {
+                let digest = hash_file(p).ok()?;
+                c.releases
+                    .iter()
+                    .find(|r| r.sha256 == digest)
+                    .map(|r| r.version.clone())
+            }
+            (None, None) => runtimes.active.get(&c.id).cloned(),
+        }
+    };
+    match action.as_str() {
+        "install" => {
+            install(Some(&app), &state, &list, &id, version.as_deref(), None).await?;
+            let v = version
+                .clone()
+                .unwrap_or(release(&c, None)?.version.clone());
+            let _guard = Busy::take()?;
+            ensure_required(&app, &state, &c, &v, &dependencies).await?;
+        }
+        "import" => {
+            let path = PathBuf::from(path.ok_or("Selecione o arquivo.")?);
+            install(
+                Some(&app),
+                &state,
+                &list,
+                &id,
+                version.as_deref(),
+                Some(&path),
+            )
+            .await?;
+            if let Some(v) = installed_version(&state, Some(&path)) {
+                let _guard = Busy::take()?;
+                ensure_required(&app, &state, &c, &v, &dependencies).await?;
+            }
+        }
+        "dependency" => {
+            let dependency_id = path.ok_or("Dependência ausente.")?;
+            let v = installed_version(&state, None).ok_or("Versão ausente.")?;
+            let d = dependencies
+                .iter()
+                .find(|d| d.id == dependency_id)
+                .filter(|d| {
+                    c.dependencies.contains(&d.id) || c.optional_dependencies.contains(&d.id)
+                })
+                .ok_or("Dependência não prevista para este componente.")?;
+            let _guard = Busy::take()?;
+            install_dependency(Some(&app), state.base_directory(), &c, &v, d).await?;
+            state.update(|db| {
+                log(
+                    &mut db.runtimes,
+                    "dependency",
+                    &c.id,
+                    &format!("{v}+{}", d.id),
+                );
+                Ok(())
+            })?;
+        }
+        "update" => {
+            let latest = release(&c, None)?.version.clone();
+            let installed = state
+                .snapshot()
+                .runtimes
+                .installed
+                .iter()
+                .any(|i| i.component == id && i.version == latest);
+            if !installed {
+                install(Some(&app), &state, &list, &id, Some(&latest), None).await?;
+            }
+            let _guard = Busy::take()?;
+            ensure_required(&app, &state, &c, &latest, &dependencies).await?;
+            switch(&state, &c, &latest, "update")?;
+        }
+        "activate" => {
+            let _guard = Busy::take()?;
+            switch(
+                &state,
+                &c,
+                version.as_deref().ok_or("Versão ausente.")?,
+                "activate",
+            )?;
+        }
+        "rollback" => {
+            let _guard = Busy::take()?;
+            let previous = previous_version(&state, &c)
+                .ok_or("Nenhuma outra versão instalada para voltar.")?;
+            switch(&state, &c, &previous, "rollback")?;
+        }
+        "remove" => {
+            let _guard = Busy::take()?;
+            remove(&state, &c, version.as_deref().ok_or("Versão ausente.")?)?;
+        }
+        "reveal" => {
+            let v = version.ok_or("Versão ausente.")?;
+            let directory = install_dir(state.base_directory(), &id, &v);
+            if !directory.is_dir() {
+                return Err("Versão não instalada.".into());
+            }
+            std::process::Command::new("explorer.exe")
+                .arg(&directory)
+                .spawn()
+                .map_err(|e| e.to_string())?;
+        }
+        _ => return Err("Ação de componente inválida.".into()),
+    }
+    inventory(&state).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    pub(crate) fn sample() -> Component {
+        Component {
+            id: "sample".into(),
+            name: "Sample".into(),
+            developer: "QA".into(),
+            source: "owner/repo".into(),
+            license: "GPL-3.0-or-later".into(),
+            description: "Test".into(),
+            adapter: crate::adapters::ids[0].into(),
+            based_on: None,
+            dependencies: vec![],
+            optional_dependencies: vec![],
+            vendors: VendorSupport {
+                nvidia: "tested".into(),
+                amd: "experimental".into(),
+                intel: "unverified".into(),
+            },
+            requirements: Requirements {
+                os_build: 19041,
+                feature_level: "12_0".into(),
+                shader_model: "6.6".into(),
+                resource_binding_tier: 3,
+                enhanced_barriers: true,
+                wave32: true,
+                mesh_shaders: "recommended".into(),
+                raytracing: "optional".into(),
+                avx2: true,
+                x86_64_v3: false,
+            },
+            minimum: Resources::default(),
+            recommended: Resources::default(),
+            usage: Resources::default(),
+            features: vec![],
+            known_issues: vec![],
+            stability: "stable".into(),
+            releases: vec![Release {
+                version: "1.0.0".into(),
+                tag: "v1.0.0".into(),
+                channel: "stable".into(),
+                published: "2026-12-01".into(),
+                asset: "pkg.zip".into(),
+                url: "https://github.com/owner/repo/releases/download/v1.0.0/pkg.zip".into(),
+                sha256: "a".repeat(64),
+                bytes: 10,
+                format: "zip".into(),
+                executable: "bin/tool.exe".into(),
+                entries: 2,
+                unpacked_bytes: 100,
+                changelog: "https://github.com/owner/repo/releases/tag/v1.0.0".into(),
+            }],
+        }
+    }
+
+    #[test]
+    fn validation_rejects_foreign_origins() {
+        let good = sample();
+        validate(std::slice::from_ref(&good), &[]).unwrap();
+        let mut c = good.clone();
+        c.releases[0].url = "https://example.com/pkg.zip".into();
+        assert!(validate(&[c], &[]).is_err());
+        let mut c = good.clone();
+        c.releases[0].executable = "../evil.exe".into();
+        assert!(validate(&[c], &[]).is_err());
+        let mut c = good.clone();
+        c.license = "Proprietary".into();
+        assert!(validate(&[c], &[]).is_err());
+        let mut c = good.clone();
+        c.releases[0].sha256 = "A".repeat(64);
+        assert!(validate(&[c], &[]).is_err());
+        let mut c = good;
+        c.adapter = "unknown".into();
+        assert!(validate(&[c], &[]).is_err());
+    }
+
+    #[test]
+    fn evaluation_uses_measured_capabilities() {
+        let mut hw = crate::hardware::probe();
+        let Some(gpu) = hw.primary_gpu.as_mut() else {
+            return;
+        };
+        gpu.vendor = GpuVendor::Nvidia;
+        gpu.caps.shader_model = Some("6.8".into());
+        gpu.caps.feature_level = Some("12_2".into());
+        gpu.caps.resource_binding_tier = Some(3);
+        gpu.caps.enhanced_barriers = Some(true);
+        gpu.caps.wave_lane_min = Some(32);
+        gpu.caps.wave_lane_max = Some(32);
+        gpu.caps.mesh_shader_tier = Some(1);
+        gpu.virtualized = false;
+        hw.system.virtual_machine = false;
+        hw.cpu.avx2 = true;
+        hw.system.os_build = 26100;
+        let c = sample();
+        assert_eq!(evaluate(&c, &hw).status, "compatible");
+        hw.primary_gpu.as_mut().unwrap().caps.shader_model = Some("6.5".into());
+        assert_eq!(evaluate(&c, &hw).status, "incompatible");
+        hw.primary_gpu.as_mut().unwrap().caps.shader_model = None;
+        assert_eq!(evaluate(&c, &hw).status, "unknown");
+        hw.primary_gpu.as_mut().unwrap().caps.shader_model = Some("6.6".into());
+        hw.primary_gpu.as_mut().unwrap().vendor = GpuVendor::Amd;
+        assert_eq!(evaluate(&c, &hw).status, "experimental");
+        hw.primary_gpu = None;
+        assert_eq!(evaluate(&c, &hw).status, "incompatible");
+    }
+}

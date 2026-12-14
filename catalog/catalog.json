@@ -1,0 +1,1331 @@
+{
+  "schema": 3,
+  "version": 4,
+  "published": "2026-12-14",
+  "components": [
+    {
+      "id": "vodka",
+      "name": "VODKA",
+      "developer": "skuza",
+      "source": "skuza-oss/vodka",
+      "license": "GPL-3.0-or-later",
+      "description": "Camada de compatibilidade Xbox Series para Windows D3D12, derivada do larp (CNF). Roda o título a partir da cópia que você fornece. O pacote não contém arquivos do jogo.",
+      "adapter": "vodka",
+      "based_on": null,
+      "dependencies": [
+        "d3d12-agility"
+      ],
+      "optional_dependencies": [
+        "fsr",
+        "dlss",
+        "xess",
+        "sdl3"
+      ],
+      "vendors": {
+        "nvidia": "tested",
+        "amd": "experimental",
+        "intel": "unverified"
+      },
+      "requirements": {
+        "os_build": 10240,
+        "feature_level": "12_0",
+        "shader_model": "6.6",
+        "resource_binding_tier": 3,
+        "enhanced_barriers": true,
+        "wave32": true,
+        "mesh_shaders": "recommended",
+        "raytracing": "optional",
+        "avx2": true,
+        "x86_64_v3": true
+      },
+      "minimum": {
+        "vram_mb": null,
+        "ram_mb": null,
+        "note": "Sem mínimo publicado. O PC Setup do projeto pede RAM + paginação de 36 GiB."
+      },
+      "recommended": {
+        "vram_mb": null,
+        "ram_mb": null,
+        "note": "Código do projeto sugere Series S abaixo de 11 GB de VRAM e texturas 2 níveis abaixo abaixo de 7 GB."
+      },
+      "usage": {
+        "vram_mb": null,
+        "ram_mb": null,
+        "note": "Não medido pelo launcher."
+      },
+      "features": [
+        "Upscaling DLSS, FSR e XeSS; Frame Generation até 4x",
+        "Perfis de memória Series S e Series X (--console)",
+        "Shaders de substituição incluídos em shader-replace",
+        "Agility SDK 1.620.2 obrigatório ao lado do executável"
+      ],
+      "known_issues": [
+        "GPUs sem mesh shaders podem perder objetos na cena (README).",
+        "Radeon RX 6000 e RX 9000 pulam o shader de vidro de carros (README).",
+        "Recomenda driver NVIDIA 572.16 ou mais recente para DLSS 4 e Frame Generation."
+      ],
+      "stability": "stable",
+      "releases": [
+        {
+          "version": "0.7.1",
+          "tag": "v0.7.1",
+          "channel": "stable",
+          "published": "2026-12-14",
+          "asset": "vodka-win64.zip",
+          "url": "https://github.com/skuza-oss/vodka/releases/download/v0.7.1/vodka-win64.zip",
+          "sha256": "6a71a72e4ff896dda4811592e2cf4f1107b3929305f9e206e0d177a18bf158ff",
+          "bytes": 18398054,
+          "format": "zip",
+          "executable": "vodka.exe",
+          "entries": 179,
+          "unpacked_bytes": 50634847,
+          "changelog": "https://github.com/skuza-oss/vodka/releases/tag/v0.7.1"
+        },
+        {
+          "version": "0.7.0",
+          "tag": "v0.7.0",
+          "channel": "stable",
+          "published": "2026-12-12",
+          "asset": "vodka-win64.zip",
+          "url": "https://github.com/skuza-oss/vodka/releases/download/v0.7.0/vodka-win64.zip",
+          "sha256": "5b13c9a6b0df6579185e0d856c015afacced2a65d93d4817838ba18f98880a19",
+          "bytes": 18128079,
+          "format": "zip",
+          "executable": "vodka.exe",
+          "entries": 177,
+          "unpacked_bytes": 49983599,
+          "changelog": "https://github.com/skuza-oss/vodka/releases/tag/v0.7.0"
+        },
+        {
+          "version": "0.6.3",
+          "tag": "v0.6.3",
+          "channel": "stable",
+          "published": "2026-12-12",
+          "asset": "vodka-win64.zip",
+          "url": "https://github.com/skuza-oss/vodka/releases/download/v0.6.3/vodka-win64.zip",
+          "sha256": "648141989cbd35a587e784c62411f35020a91a6a2b477e69dbe3951f2b952786",
+          "bytes": 17717542,
+          "format": "zip",
+          "executable": "vodka.exe",
+          "entries": 172,
+          "unpacked_bytes": 48984356,
+          "changelog": "https://github.com/skuza-oss/vodka/releases/tag/v0.6.3"
+        }
+      ]
+    },
+    {
+      "id": "vodka-rdna",
+      "name": "VODKA RDNA",
+      "developer": "VGLALALA",
+      "source": "VGLALALA/vodka-rdna",
+      "license": "GPL-3.0-or-later",
+      "description": "Variante do VODKA 0.6.1 para placas AMD Radeon. Os shaders de substituição são baixados do VODKA na primeira execução do próprio launcher do projeto.",
+      "adapter": "vodka-rdna",
+      "based_on": "skuza-oss/vodka",
+      "dependencies": [
+        "d3d12-agility"
+      ],
+      "optional_dependencies": [
+        "fsr",
+        "xess",
+        "sdl3"
+      ],
+      "vendors": {
+        "nvidia": "unsupported",
+        "amd": "experimental",
+        "intel": "unsupported"
+      },
+      "requirements": {
+        "os_build": 10240,
+        "feature_level": "12_0",
+        "shader_model": "6.6",
+        "resource_binding_tier": 0,
+        "enhanced_barriers": false,
+        "wave32": false,
+        "mesh_shaders": "optional",
+        "raytracing": "required",
+        "avx2": true,
+        "x86_64_v3": true
+      },
+      "minimum": {
+        "vram_mb": null,
+        "ram_mb": null,
+        "note": "Sem mínimo publicado. Perfil Series S indicado para placas de 8 GB."
+      },
+      "recommended": {
+        "vram_mb": null,
+        "ram_mb": null,
+        "note": "Testado pelo autor apenas em RX 7900 XTX."
+      },
+      "usage": {
+        "vram_mb": null,
+        "ram_mb": null,
+        "note": "Não medido pelo launcher."
+      },
+      "features": [
+        "Ajustes específicos para RDNA (LARP_AMD_*)",
+        "Anti-Lag 2 (anti_lag) com Adrenalin 24 ou mais recente",
+        "FSR recomendado; DLSS não se aplica"
+      ],
+      "known_issues": [
+        "Projeto inicial, testado em uma única placa (README).",
+        "RX 6000 e RX 9000 podem precisar de mais trabalho (README).",
+        "Primeira execução terminou uma vez com reset do driver (0x887A0006)."
+      ],
+      "stability": "experimental",
+      "releases": [
+        {
+          "version": "1.4.1-pre.1",
+          "tag": "v1.4.1-pre.1",
+          "channel": "prerelease",
+          "published": "2026-12-13",
+          "asset": "vodka-rdna-win64.zip",
+          "url": "https://github.com/VGLALALA/vodka-rdna/releases/download/v1.4.1-pre.1/vodka-rdna-win64.zip",
+          "sha256": "5e056d96591ce606cbd9c368aa41890de77cc288b813264264051f5eb11ba5ca",
+          "bytes": 12550404,
+          "format": "zip",
+          "executable": "vodka.exe",
+          "entries": 12,
+          "unpacked_bytes": 42724280,
+          "changelog": "https://github.com/VGLALALA/vodka-rdna/releases/tag/v1.4.1-pre.1"
+        },
+        {
+          "version": "1.4.0",
+          "tag": "v1.4.0",
+          "channel": "stable",
+          "published": "2026-12-13",
+          "asset": "vodka-rdna-win64.zip",
+          "url": "https://github.com/VGLALALA/vodka-rdna/releases/download/v1.4.0/vodka-rdna-win64.zip",
+          "sha256": "7093a12c917558f1acbc2d111f66a70bc15a83e5408fab03e1ec4f4f3559c622",
+          "bytes": 12385730,
+          "format": "zip",
+          "executable": "vodka.exe",
+          "entries": 12,
+          "unpacked_bytes": 42670652,
+          "changelog": "https://github.com/VGLALALA/vodka-rdna/releases/tag/v1.4.0"
+        },
+        {
+          "version": "1.3.3",
+          "tag": "v1.3.3",
+          "channel": "stable",
+          "published": "2026-12-13",
+          "asset": "vodka-rdna-win64.zip",
+          "url": "https://github.com/VGLALALA/vodka-rdna/releases/download/v1.3.3/vodka-rdna-win64.zip",
+          "sha256": "7b70213ed97fd0b1030c014f08e5c6178745fed75bd654b8137caa8f7493d1e0",
+          "bytes": 12358346,
+          "format": "zip",
+          "executable": "vodka.exe",
+          "entries": 12,
+          "unpacked_bytes": 42562643,
+          "changelog": "https://github.com/VGLALALA/vodka-rdna/releases/tag/v1.3.3"
+        }
+      ]
+    },
+    {
+      "id": "larpcity",
+      "name": "LarpCity (NVIDIA)",
+      "developer": "LarpCity",
+      "source": "larpcity/larp",
+      "license": "GPL-3.0-or-later",
+      "description": "Versão modificada do VIctory, pacote FULL do canal Windows NVIDIA. Inclui Agility SDK, DLSS e FSR na pasta bin.",
+      "adapter": "larpcity",
+      "based_on": null,
+      "dependencies": [],
+      "optional_dependencies": [],
+      "vendors": {
+        "nvidia": "tested",
+        "amd": "unsupported",
+        "intel": "unsupported"
+      },
+      "requirements": {
+        "os_build": 10240,
+        "feature_level": "12_0",
+        "shader_model": "6.6",
+        "resource_binding_tier": 0,
+        "enhanced_barriers": true,
+        "wave32": false,
+        "mesh_shaders": "required",
+        "raytracing": "required",
+        "avx2": false,
+        "x86_64_v3": false
+      },
+      "minimum": {
+        "vram_mb": 6144,
+        "ram_mb": null,
+        "note": "Tabela oficial começa em 6 GB (Series S, orçamento automático)."
+      },
+      "recommended": {
+        "vram_mb": 16384,
+        "ram_mb": null,
+        "note": "Series X a partir de 16 GB; 8 a 12 GB usam Series S."
+      },
+      "usage": {
+        "vram_mb": null,
+        "ram_mb": null,
+        "note": "Não medido pelo launcher."
+      },
+      "features": [
+        "Canais separados para NVIDIA, AMD e Intel Arc",
+        "Orçamento de streaming automático abaixo de 10 GB",
+        "Frame Generation até 6x"
+      ],
+      "known_issues": [
+        "NVIDIA: 0x887A0005 após a tela de carregamento sem o ajuste de heap de shaders (nv-profile, administrador).",
+        "Orçamento de streaming manual baixo pode encerrar com 0x80000003.",
+        "larp.exe não é assinado; o Defender pode sinalizar o pacote."
+      ],
+      "stability": "stable",
+      "releases": [
+        {
+          "version": "1.3.1",
+          "tag": "v1.3.1",
+          "channel": "stable",
+          "published": "2026-12-11",
+          "asset": "larp-v1.3.1-windows-FULL.zip",
+          "url": "https://github.com/larpcity/larp/releases/download/v1.3.1/larp-v1.3.1-windows-FULL.zip",
+          "sha256": "646510d49837cad8b7efc6adb5b48a7e1abcad36da95a07bee05cde66e6dd7a8",
+          "bytes": 133940605,
+          "format": "zip",
+          "executable": "Larp/bin/larp.exe",
+          "entries": 271,
+          "unpacked_bytes": 247032353,
+          "changelog": "https://github.com/larpcity/larp/releases/tag/v1.3.1"
+        },
+        {
+          "version": "1.3.1-rc.4",
+          "tag": "v1.3.1-rc.4",
+          "channel": "prerelease",
+          "published": "2026-12-10",
+          "asset": "larp-v1.3.1-rc.4-windows-FULL.zip",
+          "url": "https://github.com/larpcity/larp/releases/download/v1.3.1-rc.4/larp-v1.3.1-rc.4-windows-FULL.zip",
+          "sha256": "472225c05981ab0f7782abb4a5a41bf082a5a736b6d083bebc2f249c25059c6b",
+          "bytes": 133214404,
+          "format": "zip",
+          "executable": "Larp/bin/larp.exe",
+          "entries": 271,
+          "unpacked_bytes": 247023115,
+          "changelog": "https://github.com/larpcity/larp/releases/tag/v1.3.1-rc.4"
+        },
+        {
+          "version": "1.3.0",
+          "tag": "v1.3.0",
+          "channel": "stable",
+          "published": "2026-12-09",
+          "asset": "larp-v1.3.0-windows-FULL.zip",
+          "url": "https://github.com/larpcity/larp/releases/download/v1.3.0/larp-v1.3.0-windows-FULL.zip",
+          "sha256": "4b8e5aa91feb90ff199679624efef402dc9864d11773533fc7d075d734873be7",
+          "bytes": 132928911,
+          "format": "zip",
+          "executable": "Larp/bin/larp.exe",
+          "entries": 268,
+          "unpacked_bytes": 246185092,
+          "changelog": "https://github.com/larpcity/larp/releases/tag/v1.3.0"
+        }
+      ]
+    },
+    {
+      "id": "larpcity-amd",
+      "name": "LarpCity (AMD)",
+      "developer": "LarpCity",
+      "source": "larpcity/larp",
+      "license": "GPL-3.0-or-later",
+      "description": "Pacote FULL do canal Windows AMD do LarpCity.",
+      "adapter": "larpcity",
+      "based_on": null,
+      "dependencies": [],
+      "optional_dependencies": [],
+      "vendors": {
+        "nvidia": "unsupported",
+        "amd": "experimental",
+        "intel": "unsupported"
+      },
+      "requirements": {
+        "os_build": 10240,
+        "feature_level": "12_0",
+        "shader_model": "6.6",
+        "resource_binding_tier": 0,
+        "enhanced_barriers": true,
+        "wave32": false,
+        "mesh_shaders": "required",
+        "raytracing": "required",
+        "avx2": false,
+        "x86_64_v3": false
+      },
+      "minimum": {
+        "vram_mb": 6144,
+        "ram_mb": null,
+        "note": "Tabela oficial começa em 6 GB (Series S, orçamento automático)."
+      },
+      "recommended": {
+        "vram_mb": 16384,
+        "ram_mb": null,
+        "note": "Series X a partir de 16 GB; 8 a 12 GB usam Series S."
+      },
+      "usage": {
+        "vram_mb": null,
+        "ram_mb": null,
+        "note": "Não medido pelo launcher."
+      },
+      "features": [
+        "Shaders adicionais para Radeon",
+        "Mesmo formato de configuração do canal NVIDIA"
+      ],
+      "known_issues": [
+        "RX 9060 XT, 9070 e 9070 XT: falha em amdxc64.dll durante a compilação de shaders em versões antigas.",
+        "RDNA 1, Vega e GTX 10 não são suportadas."
+      ],
+      "stability": "experimental",
+      "releases": [
+        {
+          "version": "1.3.1",
+          "tag": "v1.3.1",
+          "channel": "stable",
+          "published": "2026-12-11",
+          "asset": "larp-v1.3.1-amd-windows-amd-FULL.zip",
+          "url": "https://github.com/larpcity/larp/releases/download/v1.3.1/larp-v1.3.1-amd-windows-amd-FULL.zip",
+          "sha256": "cc0a6fc2a5e7551d432a38a36b60c4f24f2aca9f9630ce2b7064aab55f50fa50",
+          "bytes": 134476888,
+          "format": "zip",
+          "executable": "Larp/bin/larp.exe",
+          "entries": 275,
+          "unpacked_bytes": 249063818,
+          "changelog": "https://github.com/larpcity/larp/releases/tag/v1.3.1"
+        },
+        {
+          "version": "1.3.1-amd-rc.4",
+          "tag": "v1.3.1-amd-rc.4",
+          "channel": "prerelease",
+          "published": "2026-12-10",
+          "asset": "larp-v1.3.1-amd-rc.4-windows-amd-FULL.zip",
+          "url": "https://github.com/larpcity/larp/releases/download/v1.3.1-amd-rc.4/larp-v1.3.1-amd-rc.4-windows-amd-FULL.zip",
+          "sha256": "5453b8e75df84b4e25277dea33fd084bf4bb545e7c658f2edbdef4ae75c962cf",
+          "bytes": 133747868,
+          "format": "zip",
+          "executable": "Larp/bin/larp.exe",
+          "entries": 275,
+          "unpacked_bytes": 249050980,
+          "changelog": "https://github.com/larpcity/larp/releases/tag/v1.3.1-amd-rc.4"
+        },
+        {
+          "version": "1.3.0",
+          "tag": "v1.3.0",
+          "channel": "stable",
+          "published": "2026-12-09",
+          "asset": "larp-v1.3.0-amd-windows-amd-FULL.zip",
+          "url": "https://github.com/larpcity/larp/releases/download/v1.3.0/larp-v1.3.0-amd-windows-amd-FULL.zip",
+          "sha256": "e767d83f171e1fbbe5526382f6fc766b973d24fcb01e4c45d59fa1bdea256f73",
+          "bytes": 133425194,
+          "format": "zip",
+          "executable": "Larp/bin/larp.exe",
+          "entries": 272,
+          "unpacked_bytes": 248068530,
+          "changelog": "https://github.com/larpcity/larp/releases/tag/v1.3.0"
+        }
+      ]
+    },
+    {
+      "id": "larpcity-arc",
+      "name": "LarpCity (Intel Arc)",
+      "developer": "LarpCity",
+      "source": "larpcity/larp",
+      "license": "GPL-3.0-or-later",
+      "description": "Pacote FULL do canal Windows Intel Arc (série B) do LarpCity.",
+      "adapter": "larpcity",
+      "based_on": null,
+      "dependencies": [],
+      "optional_dependencies": [],
+      "vendors": {
+        "nvidia": "unsupported",
+        "amd": "unsupported",
+        "intel": "experimental"
+      },
+      "requirements": {
+        "os_build": 10240,
+        "feature_level": "12_0",
+        "shader_model": "6.6",
+        "resource_binding_tier": 0,
+        "enhanced_barriers": true,
+        "wave32": false,
+        "mesh_shaders": "required",
+        "raytracing": "required",
+        "avx2": false,
+        "x86_64_v3": false
+      },
+      "minimum": {
+        "vram_mb": 6144,
+        "ram_mb": null,
+        "note": "Tabela oficial começa em 6 GB (Series S, orçamento automático)."
+      },
+      "recommended": {
+        "vram_mb": null,
+        "ram_mb": null,
+        "note": "Sem tabela específica para Arc."
+      },
+      "usage": {
+        "vram_mb": null,
+        "ram_mb": null,
+        "note": "Não medido pelo launcher."
+      },
+      "features": [
+        "Shaders específicos para Intel Arc em shader-replace/intel"
+      ],
+      "known_issues": [
+        "Canal novo; série A não citada pelo projeto."
+      ],
+      "stability": "experimental",
+      "releases": [
+        {
+          "version": "1.3.1",
+          "tag": "v1.3.1",
+          "channel": "stable",
+          "published": "2026-12-11",
+          "asset": "larp-v1.3.1-arc-windows-arc-FULL.zip",
+          "url": "https://github.com/larpcity/larp/releases/download/v1.3.1/larp-v1.3.1-arc-windows-arc-FULL.zip",
+          "sha256": "165a771190c5693ceb1f7d63743f861cf1ee8e04ffa4935ebc94bc4f14e17e2b",
+          "bytes": 135903790,
+          "format": "zip",
+          "executable": "Larp/bin/larp.exe",
+          "entries": 319,
+          "unpacked_bytes": 250939065,
+          "changelog": "https://github.com/larpcity/larp/releases/tag/v1.3.1"
+        },
+        {
+          "version": "1.3.1-arc-rc.4",
+          "tag": "v1.3.1-arc-rc.4",
+          "channel": "prerelease",
+          "published": "2026-12-10",
+          "asset": "larp-v1.3.1-arc-rc.4-windows-arc-FULL.zip",
+          "url": "https://github.com/larpcity/larp/releases/download/v1.3.1-arc-rc.4/larp-v1.3.1-arc-rc.4-windows-arc-FULL.zip",
+          "sha256": "5d680f5f4a721dfad7878c89ca231d77fe0c39a73bf27173dde4f55c142cf65c",
+          "bytes": 135174557,
+          "format": "zip",
+          "executable": "Larp/bin/larp.exe",
+          "entries": 319,
+          "unpacked_bytes": 250929299,
+          "changelog": "https://github.com/larpcity/larp/releases/tag/v1.3.1-arc-rc.4"
+        }
+      ]
+    },
+    {
+      "id": "larp-amd",
+      "name": "Larp AMD",
+      "developer": "iceboerg00",
+      "source": "iceboerg00/larp-amd",
+      "license": "GPL-3.0-or-later",
+      "description": "Fork do LarpCity focado em Radeon RX 6000, 7000 e 9000. Inclui Agility SDK, DLSS, FSR e SDL3 na pasta bin.",
+      "adapter": "larp-amd",
+      "based_on": "larpcity/larp",
+      "dependencies": [],
+      "optional_dependencies": [],
+      "vendors": {
+        "nvidia": "experimental",
+        "amd": "tested",
+        "intel": "experimental"
+      },
+      "requirements": {
+        "os_build": 10240,
+        "feature_level": "12_0",
+        "shader_model": "6.6",
+        "resource_binding_tier": 0,
+        "enhanced_barriers": false,
+        "wave32": false,
+        "mesh_shaders": "required",
+        "raytracing": "required",
+        "avx2": false,
+        "x86_64_v3": false
+      },
+      "minimum": {
+        "vram_mb": 6144,
+        "ram_mb": null,
+        "note": "Guia antigo lista 6 GB com stream_budget 1500; README atual cita 8 GB."
+      },
+      "recommended": {
+        "vram_mb": 12288,
+        "ram_mb": null,
+        "note": "Series X a partir de 12 GB. Precisa de cerca de 25 GB entre RAM e paginação."
+      },
+      "usage": {
+        "vram_mb": null,
+        "ram_mb": null,
+        "note": "Não medido pelo launcher."
+      },
+      "features": [
+        "Anti-Lag 2 (antilag2) e ajustes para Radeon",
+        "Frame Generation até 6x"
+      ],
+      "known_issues": [
+        "FSR Frame Generation pode engasgar com o Anti-Lag global do Adrenalin ligado.",
+        "O próprio launcher do projeto limpa variáveis LARP_* definidas à mão."
+      ],
+      "stability": "stable",
+      "releases": [
+        {
+          "version": "amd-4.7.3",
+          "tag": "amd-4.7.3",
+          "channel": "stable",
+          "published": "2026-12-13",
+          "asset": "larp-amd-4.7.3.zip",
+          "url": "https://github.com/iceboerg00/larp-amd/releases/download/amd-4.7.3/larp-amd-4.7.3.zip",
+          "sha256": "37cf0273d5cd5eafaaea2547756636b1fe6449d5000b39c9d4401b3813176d85",
+          "bytes": 128635730,
+          "format": "zip",
+          "executable": "bin/larp.exe",
+          "entries": 185,
+          "unpacked_bytes": 249576803,
+          "changelog": "https://github.com/iceboerg00/larp-amd/releases/tag/amd-4.7.3"
+        },
+        {
+          "version": "amd-4.7.2",
+          "tag": "amd-4.7.2",
+          "channel": "stable",
+          "published": "2026-12-12",
+          "asset": "larp-amd-4.7.2.zip",
+          "url": "https://github.com/iceboerg00/larp-amd/releases/download/amd-4.7.2/larp-amd-4.7.2.zip",
+          "sha256": "e1cae645f45c6a446f11ef8c1abf4332b454d019090fb4bd35cb2dea05329757",
+          "bytes": 128634116,
+          "format": "zip",
+          "executable": "bin/larp.exe",
+          "entries": 185,
+          "unpacked_bytes": 249574706,
+          "changelog": "https://github.com/iceboerg00/larp-amd/releases/tag/amd-4.7.2"
+        },
+        {
+          "version": "amd-4.7.1",
+          "tag": "amd-4.7.1",
+          "channel": "stable",
+          "published": "2026-12-12",
+          "asset": "larp-amd-4.7.1.zip",
+          "url": "https://github.com/iceboerg00/larp-amd/releases/download/amd-4.7.1/larp-amd-4.7.1.zip",
+          "sha256": "6ac81aebfdd9c121ecc73f4a149df2395d6a1db676d141f9039269051c5b6556",
+          "bytes": 128633730,
+          "format": "zip",
+          "executable": "bin/larp.exe",
+          "entries": 185,
+          "unpacked_bytes": 249573054,
+          "changelog": "https://github.com/iceboerg00/larp-amd/releases/tag/amd-4.7.1"
+        }
+      ]
+    },
+    {
+      "id": "minixs",
+      "name": "MiniXS",
+      "developer": "Androtim",
+      "source": "Androtim/MiniXS",
+      "license": "GPL-3.0-or-later",
+      "description": "Runtime de compatibilidade focado no menor uso de RAM e VRAM, em executável único com shaders embutidos e CRT estático.",
+      "adapter": "minixs",
+      "based_on": "larpcity/larp",
+      "dependencies": [
+        "d3d12-agility"
+      ],
+      "optional_dependencies": [
+        "fsr",
+        "dlss"
+      ],
+      "vendors": {
+        "nvidia": "experimental",
+        "amd": "experimental",
+        "intel": "unverified"
+      },
+      "requirements": {
+        "os_build": 10240,
+        "feature_level": "12_0",
+        "shader_model": "6.6",
+        "resource_binding_tier": 0,
+        "enhanced_barriers": false,
+        "wave32": false,
+        "mesh_shaders": "recommended",
+        "raytracing": "optional",
+        "avx2": false,
+        "x86_64_v3": false
+      },
+      "minimum": {
+        "vram_mb": 6144,
+        "ram_mb": null,
+        "note": "Tabela oficial: 6 GB com Series S e stream budget 1500."
+      },
+      "recommended": {
+        "vram_mb": 16384,
+        "ram_mb": null,
+        "note": "Series X a partir de 16 GB."
+      },
+      "usage": {
+        "vram_mb": null,
+        "ram_mb": null,
+        "note": "O projeto declara foco em RAM e VRAM baixas; sem medição comparável no launcher."
+      },
+      "features": [
+        "Executável único, sem dependência do Visual C++ Redistributable",
+        "Ray tracing opcional com fallback ambiente",
+        "Comandos play, run, preload e warm"
+      ],
+      "known_issues": [
+        "Pré-lançamentos marcados pelo autor como não indicados para uso geral.",
+        "Documentação cita victory\\data, mas o código usa larp\\data por padrão."
+      ],
+      "stability": "stable",
+      "releases": [
+        {
+          "version": "2.2.0-rc.8",
+          "tag": "v2.2.0-rc.8",
+          "channel": "prerelease",
+          "published": "2026-12-13",
+          "asset": "MiniXS.exe",
+          "url": "https://github.com/Androtim/MiniXS/releases/download/v2.2.0-rc.8/MiniXS.exe",
+          "sha256": "74178c7dd9d64fe6e7f69cb542229d8b9485252adfe8fb298976633a03ac1281",
+          "bytes": 35654144,
+          "format": "exe",
+          "executable": "MiniXS.exe",
+          "entries": 1,
+          "unpacked_bytes": 35654144,
+          "changelog": "https://github.com/Androtim/MiniXS/releases/tag/v2.2.0-rc.8"
+        },
+        {
+          "version": "2.1.2",
+          "tag": "v2.1.2",
+          "channel": "stable",
+          "published": "2026-12-11",
+          "asset": "MiniXS.exe",
+          "url": "https://github.com/Androtim/MiniXS/releases/download/v2.1.2/MiniXS.exe",
+          "sha256": "d8bd77189c3ff87c620523120db5b9bf2748b9b304709493afd6a24d280f91e6",
+          "bytes": 34950656,
+          "format": "exe",
+          "executable": "MiniXS.exe",
+          "entries": 1,
+          "unpacked_bytes": 34950656,
+          "changelog": "https://github.com/Androtim/MiniXS/releases/tag/v2.1.2"
+        },
+        {
+          "version": "2.1.1",
+          "tag": "v2.1.1",
+          "channel": "stable",
+          "published": "2026-12-10",
+          "asset": "MiniXS.exe",
+          "url": "https://github.com/Androtim/MiniXS/releases/download/v2.1.1/MiniXS.exe",
+          "sha256": "ffb6a637bdef91749eb652102bb7139f3980273d09d776fb7982e8a8ee50a39e",
+          "bytes": 34396160,
+          "format": "exe",
+          "executable": "MiniXS.exe",
+          "entries": 1,
+          "unpacked_bytes": 34396160,
+          "changelog": "https://github.com/Androtim/MiniXS/releases/tag/v2.1.1"
+        }
+      ]
+    }
+  ],
+  "dependencies": [
+    {
+      "id": "d3d12-agility",
+      "name": "Direct3D 12 Agility SDK",
+      "version": "1.620.2",
+      "developer": "Microsoft",
+      "license": "Termos da Microsoft no pacote NuGet (LICENSE.txt e LICENSE-CODE.txt copiados junto)",
+      "purpose": "D3D12Core.dll exigido na pasta D3D12 ao lado do executável",
+      "folder": "D3D12",
+      "archive": "https://api.nuget.org/v3-flatcontainer/microsoft.direct3d.d3d12/1.620.2/microsoft.direct3d.d3d12.1.620.2.nupkg",
+      "archive_sha256": "70489669c2bbeaf318b62d72b0ac3e753d521387bfc848c9763791c4e920bfcc",
+      "files": [
+        {
+          "name": "D3D12Core.dll",
+          "source": "build/native/bin/x64/D3D12Core.dll",
+          "sha256": "70a6d47d335b4a15180544c01a35b84474522a369dc582d85fe057313a3aeaa0"
+        },
+        {
+          "name": "LICENSE.txt",
+          "source": "LICENSE.txt",
+          "sha256": "c30b054818f141f016901bbb6260069bed3bdb0ee30bbad52f389258ec1a50af"
+        },
+        {
+          "name": "LICENSE-CODE.txt",
+          "source": "LICENSE-CODE.txt",
+          "sha256": "903df5512f7d02609fed0c780a9b704f5a3eeb6e4d84ebe42a29845c81899a3c"
+        }
+      ]
+    },
+    {
+      "id": "fsr",
+      "name": "AMD FidelityFX SDK",
+      "version": "2.4.0",
+      "developer": "AMD",
+      "license": "Licença do FidelityFX SDK (docs/license.md copiado como LICENSE.md)",
+      "purpose": "FSR upscaling e Frame Generation",
+      "folder": "fsr",
+      "archive": null,
+      "archive_sha256": null,
+      "files": [
+        {
+          "name": "amd_fidelityfx_loader_dx12.dll",
+          "source": "https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/raw/7539ae8b6568ad29ed78a753404351daf3b5cca7/Kits/FidelityFX/signedbin/amd_fidelityfx_loader_dx12.dll",
+          "sha256": "e2191d3c0828be45eb8affd4e3ec0378f2293adc345b772a7170edcf3b021ecb"
+        },
+        {
+          "name": "amd_fidelityfx_upscaler_dx12.dll",
+          "source": "https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/raw/7539ae8b6568ad29ed78a753404351daf3b5cca7/Kits/FidelityFX/signedbin/amd_fidelityfx_upscaler_dx12.dll",
+          "sha256": "aad4fccccb29084a655f9a4f9f613bd22c8c03fb4a0f8840148cc6543b4ccace"
+        },
+        {
+          "name": "amd_fidelityfx_framegeneration_dx12.dll",
+          "source": "https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/raw/7539ae8b6568ad29ed78a753404351daf3b5cca7/Kits/FidelityFX/signedbin/amd_fidelityfx_framegeneration_dx12.dll",
+          "sha256": "e6843252f58b0341a0d80f6a20bc0d840643ee95bc48c22cac08745344577bb6"
+        },
+        {
+          "name": "LICENSE.md",
+          "source": "https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/raw/7539ae8b6568ad29ed78a753404351daf3b5cca7/Kits/FidelityFX/docs/license.md",
+          "sha256": "32357259b965d6a8001e9e508ba60eda6034027c5923a7d226ffbaff813c2bfb"
+        }
+      ]
+    },
+    {
+      "id": "dlss",
+      "name": "NVIDIA DLSS",
+      "version": "310.9.16",
+      "developer": "NVIDIA",
+      "license": "Licença do DLSS SDK (LICENSE.txt copiado junto)",
+      "purpose": "Upscaling DLSS em GeForce RTX",
+      "folder": "dlss",
+      "archive": null,
+      "archive_sha256": null,
+      "files": [
+        {
+          "name": "nvngx_dlss.dll",
+          "source": "https://github.com/NVIDIA/DLSS/raw/9981c6350dc58c0ce21f024fd65e31e851c31689/lib/Windows_x86_64/rel/nvngx_dlss.dll",
+          "sha256": "d00b5b0ab29c3ca101b70c3a5ecb3a01b7ef33766a3383a28a18623083e6123e"
+        },
+        {
+          "name": "LICENSE.txt",
+          "source": "https://github.com/NVIDIA/DLSS/raw/9981c6350dc58c0ce21f024fd65e31e851c31689/LICENSE.txt",
+          "sha256": "d4216e39ebef5f9b50a6712ebb37beeb5379862a67733a9999c651f21592aaf0"
+        }
+      ]
+    },
+    {
+      "id": "xess",
+      "name": "Intel XeSS SDK",
+      "version": "3.0.2",
+      "developer": "Intel",
+      "license": "Licença do XeSS SDK (LICENSE.txt copiado junto)",
+      "purpose": "Upscaling e Frame Generation XeSS",
+      "folder": "xess",
+      "archive": "https://github.com/intel/xess/releases/download/v3.0.2/XeSS_SDK_3.0.2.zip",
+      "archive_sha256": "88b8a373f30e33f3558a77a93e634f11b8132fc3047ea1a8edeead32b8471990",
+      "files": [
+        {
+          "name": "libxess.dll",
+          "source": "bin/libxess.dll",
+          "sha256": "251659dd84a3e84de67c886a4186e01f3eca49b00641906fe38bb6b807e5d5b7"
+        },
+        {
+          "name": "libxess_fg.dll",
+          "source": "bin/libxess_fg.dll",
+          "sha256": "ec5e0c65e075570c6ede72618bb666d0be0c2e10b2ea9762c0fe8cb8e375ab27"
+        },
+        {
+          "name": "libxell.dll",
+          "source": "bin/libxell.dll",
+          "sha256": "d2030dcd694fda8f2ec7e044b13e6db8f0b56d4ba9113a5efad334e3f3ded8c7"
+        },
+        {
+          "name": "LICENSE.txt",
+          "source": "LICENSE.txt",
+          "sha256": "784be42c39a4a4d03cf85d88e15e59d75828fca773ce45b8dbfffbd7eaf208df"
+        }
+      ]
+    },
+    {
+      "id": "sdl3",
+      "name": "SDL3",
+      "version": "3.4.20",
+      "developer": "SDL",
+      "license": "Zlib (LICENSE.txt copiado como sdl3-license.txt)",
+      "purpose": "Entrada de controles PlayStation",
+      "folder": "",
+      "archive": "https://github.com/libsdl-org/SDL/releases/download/release-3.4.20/SDL3-3.4.20-win32-x64.zip",
+      "archive_sha256": "368bed8b24e44ad9ea372990814f2343fcfb9e468abb7f8f4a3bc146c7304752",
+      "files": [
+        {
+          "name": "SDL3.dll",
+          "source": "SDL3.dll",
+          "sha256": "66844f10251cc1c10619ed5d8e4e3224f564900ee6d69ba87d63de782addae40"
+        },
+        {
+          "name": "sdl3-license.txt",
+          "source": "LICENSE.txt",
+          "sha256": "1c040b8271b37e5076359f8fd54240e371114112924d2df81ef87c7d6a1dfdfd"
+        }
+      ]
+    }
+  ],
+  "graphics": [
+    {
+      "id": "ultra-performance",
+      "name": "Ultra Performance",
+      "kind": "preset",
+      "vram_gb": null,
+      "art": "engine",
+      "goal": "Máximo de quadros em hardware no limite.",
+      "description": "Upscaling no modo mais agressivo, texturas e distância reduzidas.",
+      "requirements": "Qualquer GPU compatível com o componente.",
+      "limitations": "Imagem visivelmente mais suave e menos detalhes à distância.",
+      "values": {
+        "upscaler_mode": "ultra_performance",
+        "frame_rate": "60",
+        "texture_quality": "low",
+        "draw_distance": "low",
+        "object_density": "low",
+        "reflex": "on",
+        "console_profile": "series-s"
+      }
+    },
+    {
+      "id": "performance",
+      "name": "Performance",
+      "kind": "preset",
+      "vram_gb": null,
+      "art": "gpu",
+      "goal": "Priorizar fluidez mantendo a imagem aceitável.",
+      "description": "Upscaling em desempenho, texturas médias.",
+      "requirements": "GPU de entrada ou intermediária.",
+      "limitations": "Detalhes finos e distância de desenho reduzidos.",
+      "values": {
+        "upscaler_mode": "performance",
+        "frame_rate": "60",
+        "texture_quality": "medium",
+        "draw_distance": "medium",
+        "object_density": "medium",
+        "reflex": "on",
+        "console_profile": "series-s"
+      }
+    },
+    {
+      "id": "balanced",
+      "name": "Balanced",
+      "kind": "preset",
+      "vram_gb": null,
+      "art": "station",
+      "goal": "Equilíbrio entre nitidez e quadros.",
+      "description": "Upscaling equilibrado e texturas altas.",
+      "requirements": "GPU intermediária com 8 GB ou mais.",
+      "limitations": "Pode exigir texturas menores em placas de 8 GB.",
+      "values": {
+        "upscaler_mode": "balanced",
+        "frame_rate": "60",
+        "texture_quality": "high",
+        "draw_distance": "high",
+        "object_density": "high",
+        "reflex": "on",
+        "console_profile": "series-s"
+      }
+    },
+    {
+      "id": "quality",
+      "name": "Quality",
+      "kind": "preset",
+      "vram_gb": null,
+      "art": "summit",
+      "goal": "Imagem mais nítida com upscaling leve.",
+      "description": "Upscaling em qualidade e texturas altas.",
+      "requirements": "GPU alta com 12 GB ou mais.",
+      "limitations": "Menos quadros que Balanced na mesma placa.",
+      "values": {
+        "upscaler_mode": "quality",
+        "frame_rate": "60",
+        "texture_quality": "high",
+        "draw_distance": "high",
+        "object_density": "high",
+        "reflex": "on",
+        "console_profile": "series-s"
+      }
+    },
+    {
+      "id": "ultra-quality",
+      "name": "Ultra Quality",
+      "kind": "preset",
+      "vram_gb": null,
+      "art": "city",
+      "goal": "Resolução nativa e detalhes máximos.",
+      "description": "Sem redução de resolução interna, texturas e densidade no máximo, perfil Series X.",
+      "requirements": "16 GB ou mais de VRAM.",
+      "limitations": "Perfil Series X usa mais memória de vídeo; abaixo de 16 GB o perfil de VRAM volta para Series S.",
+      "values": {
+        "upscaler_mode": "native",
+        "frame_rate": "60",
+        "texture_quality": "ultra",
+        "draw_distance": "ultra",
+        "object_density": "ultra",
+        "reflex": "on",
+        "console_profile": "series-x"
+      }
+    },
+    {
+      "id": "low-vram",
+      "name": "Low VRAM",
+      "kind": "preset",
+      "vram_gb": null,
+      "art": "memory",
+      "goal": "Evitar estouro de memória de vídeo.",
+      "description": "Texturas dois níveis abaixo e perfil Series S.",
+      "requirements": "Placas com 6 GB ou menos.",
+      "limitations": "Texturas visivelmente mais simples.",
+      "values": {
+        "upscaler_mode": "performance",
+        "frame_rate": "60",
+        "texture_quality": "low",
+        "draw_distance": "medium",
+        "object_density": "medium",
+        "console_profile": "series-s"
+      }
+    },
+    {
+      "id": "low-ram",
+      "name": "Low RAM",
+      "kind": "preset",
+      "vram_gb": null,
+      "art": "archive",
+      "goal": "Reduzir pressão sobre a memória do sistema.",
+      "description": "Menos densidade de objetos e distância de desenho.",
+      "requirements": "PCs com até 16 GB de RAM.",
+      "limitations": "Não substitui RAM: feche outros programas e mantenha a paginação gerenciada pelo sistema.",
+      "values": {
+        "upscaler_mode": "balanced",
+        "frame_rate": "60",
+        "texture_quality": "medium",
+        "draw_distance": "low",
+        "object_density": "low",
+        "console_profile": "series-s"
+      }
+    },
+    {
+      "id": "low-latency",
+      "name": "Low Latency",
+      "kind": "preset",
+      "vram_gb": null,
+      "art": "engine",
+      "goal": "Menor atraso de entrada.",
+      "description": "Reflex ligado e Frame Generation desligado.",
+      "requirements": "Reflex só tem efeito onde o runtime e a GPU suportam.",
+      "limitations": "Sem quadros gerados, o FPS exibido é menor.",
+      "values": {
+        "upscaler_mode": "performance",
+        "frame_rate": "60",
+        "frame_generation": "off",
+        "reflex": "on",
+        "texture_quality": "medium",
+        "console_profile": "series-s"
+      }
+    },
+    {
+      "id": "cloud-gaming",
+      "name": "Cloud Gaming",
+      "kind": "preset",
+      "vram_gb": null,
+      "art": "station",
+      "goal": "Estabilidade em máquinas virtuais e GPUs de nuvem.",
+      "description": "Sem Frame Generation e perfil Series S.",
+      "requirements": "GPU virtualizada ou instância de nuvem.",
+      "limitations": "Compatibilidade de GPUs virtuais não é garantida pelos projetos.",
+      "values": {
+        "upscaler_mode": "balanced",
+        "frame_rate": "60",
+        "frame_generation": "off",
+        "reflex": "on",
+        "texture_quality": "medium",
+        "console_profile": "series-s"
+      }
+    },
+    {
+      "id": "vram-4",
+      "name": "4 GB",
+      "kind": "vram",
+      "vram_gb": 4,
+      "art": "memory",
+      "goal": "Abaixo do mínimo documentado.",
+      "description": "Series S e texturas dois níveis abaixo.",
+      "requirements": "4 GB de VRAM.",
+      "limitations": "Os projetos documentam a partir de 6 GB; pode não iniciar.",
+      "values": {
+        "console_profile": "series-s",
+        "texture_quality": "low",
+        "stream_budget_mb": "0"
+      }
+    },
+    {
+      "id": "vram-6",
+      "name": "6 GB",
+      "kind": "vram",
+      "vram_gb": 6,
+      "art": "memory",
+      "goal": "Menor faixa documentada.",
+      "description": "Series S, orçamento automático e texturas dois níveis abaixo.",
+      "requirements": "6 GB de VRAM.",
+      "limitations": "LarpCity: abaixo de cerca de 2200 MB de orçamento o jogo perde ruas e rostos.",
+      "values": {
+        "console_profile": "series-s",
+        "texture_quality": "low",
+        "stream_budget_mb": "0"
+      }
+    },
+    {
+      "id": "vram-8",
+      "name": "8 GB",
+      "kind": "vram",
+      "vram_gb": 8,
+      "art": "memory",
+      "goal": "Faixa Series S.",
+      "description": "Series S com orçamento automático.",
+      "requirements": "8 GB de VRAM.",
+      "limitations": "Orçamento automático de cerca de 2400 a 2730 MB (LarpCity).",
+      "values": {
+        "console_profile": "series-s",
+        "stream_budget_mb": "0"
+      }
+    },
+    {
+      "id": "vram-10",
+      "name": "10 GB",
+      "kind": "vram",
+      "vram_gb": 10,
+      "art": "memory",
+      "goal": "Faixa Series S com orçamento manual.",
+      "description": "Series S e stream budget de 2500 MB.",
+      "requirements": "10 GB de VRAM.",
+      "limitations": "Valor marcado como não verificado pelo LarpCity.",
+      "values": {
+        "console_profile": "series-s",
+        "stream_budget_mb": "2500"
+      }
+    },
+    {
+      "id": "vram-12",
+      "name": "12 GB",
+      "kind": "vram",
+      "vram_gb": 12,
+      "art": "memory",
+      "goal": "Faixa intermediária.",
+      "description": "Series S com orçamento padrão.",
+      "requirements": "12 GB de VRAM.",
+      "limitations": "Series X com 3000 MB é a alternativa documentada.",
+      "values": {
+        "console_profile": "series-s",
+        "stream_budget_mb": "0"
+      }
+    },
+    {
+      "id": "vram-16",
+      "name": "16 GB",
+      "kind": "vram",
+      "vram_gb": 16,
+      "art": "memory",
+      "goal": "Faixa Series X.",
+      "description": "Series X com orçamento padrão.",
+      "requirements": "16 GB de VRAM.",
+      "limitations": "Nenhuma documentada.",
+      "values": {
+        "console_profile": "series-x",
+        "stream_budget_mb": "0"
+      }
+    },
+    {
+      "id": "vram-20",
+      "name": "20 GB",
+      "kind": "vram",
+      "vram_gb": 20,
+      "art": "memory",
+      "goal": "Faixa Series X.",
+      "description": "Series X com orçamento padrão.",
+      "requirements": "20 GB de VRAM.",
+      "limitations": "Nenhuma documentada.",
+      "values": {
+        "console_profile": "series-x",
+        "stream_budget_mb": "0"
+      }
+    },
+    {
+      "id": "vram-24",
+      "name": "24 GB",
+      "kind": "vram",
+      "vram_gb": 24,
+      "art": "memory",
+      "goal": "Faixa Series X.",
+      "description": "Series X com orçamento padrão.",
+      "requirements": "24 GB de VRAM.",
+      "limitations": "Nenhuma documentada.",
+      "values": {
+        "console_profile": "series-x",
+        "stream_budget_mb": "0"
+      }
+    },
+    {
+      "id": "vram-32",
+      "name": "32 GB",
+      "kind": "vram",
+      "vram_gb": 32,
+      "art": "memory",
+      "goal": "Topo da tabela oficial.",
+      "description": "Series X com orçamento padrão.",
+      "requirements": "32 GB de VRAM.",
+      "limitations": "Nenhuma documentada.",
+      "values": {
+        "console_profile": "series-x",
+        "stream_budget_mb": "0"
+      }
+    },
+    {
+      "id": "vram-48",
+      "name": "48 GB",
+      "kind": "vram",
+      "vram_gb": 48,
+      "art": "memory",
+      "goal": "Acima da tabela oficial.",
+      "description": "Mesmos valores da faixa de 32 GB.",
+      "requirements": "48 GB de VRAM (GPUs de estação de trabalho).",
+      "limitations": "Os projetos não documentam faixas acima de 32 GB.",
+      "values": {
+        "console_profile": "series-x",
+        "stream_budget_mb": "0"
+      }
+    },
+    {
+      "id": "vram-64",
+      "name": "64 GB ou mais",
+      "kind": "vram",
+      "vram_gb": 64,
+      "art": "memory",
+      "goal": "Acima da tabela oficial.",
+      "description": "Mesmos valores da faixa de 32 GB.",
+      "requirements": "64 GB ou mais de VRAM (datacenter).",
+      "limitations": "Os projetos não documentam faixas acima de 32 GB.",
+      "values": {
+        "console_profile": "series-x",
+        "stream_budget_mb": "0"
+      }
+    }
+  ],
+  "packages": [
+    {
+      "id": "presentmon-2.6.1",
+      "kind": "presentmon",
+      "name": "PresentMon Console",
+      "author": "Intel",
+      "version": "2.6.1",
+      "license": "MIT",
+      "url": "https://github.com/GameTechDev/PresentMon/releases/download/v2.6.1/PresentMon-2.6.1-x64.exe",
+      "sha256": "809c339627136cb618b1c702a330045614d90bed42a9a4c74f0d817d8142845a",
+      "bytes": 980320,
+      "description": "Captura de intervalos entre apresentações por processo via ETW. Uso opcional, sem injeção no jogo.",
+      "requirements": "Windows x64 · acesso ao rastreamento ETW · sem restrição por marca da GPU",
+      "known_issues": "Processos curtos ou de outra conta podem não produzir amostras. RAM e VRAM não aferidas.",
+      "updated": "2026-12-04",
+      "stability": "estável",
+      "changelog": "https://github.com/GameTechDev/PresentMon/releases/tag/v2.6.1"
+    },
+    {
+      "id": "presentmon-2.6.0",
+      "kind": "presentmon",
+      "name": "PresentMon Console",
+      "author": "Intel",
+      "version": "2.6.0",
+      "license": "MIT",
+      "url": "https://github.com/GameTechDev/PresentMon/releases/download/v2.6.0/PresentMon-2.6.0-x64.exe",
+      "sha256": "b2a706bc6ad475749e3b7e3409263aa1e6906d45bdcf993f6dbc0f660188f1af",
+      "bytes": 980320,
+      "description": "Captura de intervalos entre apresentações por processo via ETW. Uso opcional, sem injeção no jogo.",
+      "requirements": "Windows x64 · acesso ao rastreamento ETW · sem restrição por marca da GPU",
+      "known_issues": "Processos curtos ou de outra conta podem não produzir amostras. RAM e VRAM não aferidas.",
+      "updated": "2026-09-21",
+      "stability": "anterior",
+      "changelog": "https://github.com/GameTechDev/PresentMon/releases/tag/v2.6.0"
+    }
+  ],
+  "entries": [
+    {
+      "name": "Ultra Performance",
+      "art": "engine",
+      "description": "Prioriza resposta. Pode haver cortes na imagem.",
+      "settings": {
+        "fps": 144,
+        "sync": 0,
+        "latency": 1
+      }
+    },
+    {
+      "name": "Performance",
+      "art": "gpu",
+      "description": "Mais quadros, com sincronização desligada.",
+      "settings": {
+        "fps": 120,
+        "sync": 0,
+        "latency": 2
+      }
+    },
+    {
+      "name": "Balanced",
+      "art": "station",
+      "description": "Mantém o VSync do jogo e limita a fila.",
+      "settings": {
+        "fps": 60,
+        "sync": -1,
+        "latency": 2
+      }
+    },
+    {
+      "name": "Quality",
+      "art": "summit",
+      "description": "Evita cortes. Pode aumentar a latência.",
+      "settings": {
+        "fps": 60,
+        "sync": 1,
+        "latency": 2
+      }
+    },
+    {
+      "name": "Ultra Quality",
+      "art": "city",
+      "description": "Para telas rápidas. Fila maior pode atrasar comandos.",
+      "settings": {
+        "fps": 120,
+        "sync": 1,
+        "latency": 3
+      }
+    },
+    {
+      "name": "Low VRAM",
+      "art": "memory",
+      "description": "Fila curta. Reduza também as texturas no jogo.",
+      "settings": {
+        "fps": 30,
+        "sync": -1,
+        "latency": 1
+      }
+    },
+    {
+      "name": "Low RAM",
+      "art": "archive",
+      "description": "Limita a carga de renderização. Não libera RAM do sistema.",
+      "settings": {
+        "fps": 30,
+        "sync": -1,
+        "latency": 2
+      }
+    },
+    {
+      "name": "Low Latency",
+      "art": "engine",
+      "description": "Fila mínima. Pode causar oscilações.",
+      "settings": {
+        "fps": 240,
+        "sync": 0,
+        "latency": 1
+      }
+    },
+    {
+      "name": "Cloud Gaming",
+      "art": "station",
+      "description": "Para transmissão a 60 FPS. Ajuste ao cliente.",
+      "settings": {
+        "fps": 60,
+        "sync": 0,
+        "latency": 1
+      }
+    }
+  ]
+}

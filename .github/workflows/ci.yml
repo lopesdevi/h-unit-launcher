@@ -1,4 +1,4 @@
-name: CI
+﻿name: CI
 
 on:
   push:
@@ -13,15 +13,13 @@ permissions:
   contents: read
 
 jobs:
-  check:
-    name: Tests and build check
+  backend:
+    name: Rust format, lint, tests and build
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
-
-      - uses: actions/setup-node@v7
         with:
-          node-version: lts/*
+          persist-credentials: false
 
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -31,35 +29,66 @@ jobs:
         with:
           workspaces: src-tauri
 
-      - name: Check the interface script
+      - name: Rustfmt
+        working-directory: src-tauri
+        run: cargo fmt --check
+
+      - name: Clippy
+        working-directory: src-tauri
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+      - name: Unit and integration tests
+        working-directory: src-tauri
+        run: cargo test --locked
+
+      - name: Release build check
+        working-directory: src-tauri
+        run: cargo build --release --locked
+
+      - name: Dependency audit
         run: |
+          cargo install cargo-audit --locked
+          cargo audit --file src-tauri/Cargo.lock
+
+  frontend:
+    name: Interface, catalog and proxy
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Interface syntax and tests
+        run: |
+          npm ci
+          npm audit --audit-level=high
           node --check src/app.js
           node --check src/studio.js
+          node --check src/components.js
+          node --check src/graphics.js
+          node --check src/i18n.js
           node scripts/catalog.mjs
           node --test scripts/ui.test.mjs
 
-      - name: Run backend tests
-        working-directory: src-tauri
-        run: |
-          cargo fmt --check
-          cargo clippy --locked --all-targets -- -D warnings
-          cargo test --locked
-          cargo build --release --locked
-
-      - name: Check the proxy bundle
+      - name: Proxy tests and bundle
         working-directory: proxy
+        env:
+          WRANGLER_SEND_METRICS: "false"
         run: |
           npm ci
           npm audit --audit-level=high
           node --test test.mjs
           npx wrangler deploy --dry-run --outdir dist
-        env:
-          WRANGLER_SEND_METRICS: "false"
 
-      - name: Rust to Worker contract
+      - name: Rust client to Worker contract
         run: node scripts/proxy-contract.mjs
-      - name: Audit dependencies
-        run: |
-          npm audit --audit-level=high
-          cargo install cargo-audit --locked
-          cargo audit --file src-tauri/Cargo.lock

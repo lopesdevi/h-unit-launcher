@@ -1,0 +1,9 @@
+[
+  { "id": "vodka", "source": "skuza-oss/vodka", "asset": "^vodka-win64\\.zip$", "format": "zip", "executable": "vodka.exe", "keep": 3, "prereleases": 0 },
+  { "id": "vodka-rdna", "source": "VGLALALA/vodka-rdna", "asset": "^vodka-rdna-win64\\.zip$", "format": "zip", "executable": "vodka.exe", "keep": 2, "prereleases": 1 },
+  { "id": "larpcity", "source": "larpcity/larp", "tag": "^v\\d+\\.\\d+\\.\\d+(-rc\\.\\d+)?$", "asset": "^larp-v[0-9.]+(-rc\\.[0-9]+)?-windows-FULL\\.zip$", "format": "zip", "executable": "larp.exe", "keep": 2, "prereleases": 1 },
+  { "id": "larpcity-amd", "source": "larpcity/larp", "tag": "^v\\d+\\.\\d+\\.\\d+(-amd-rc\\.\\d+)?$", "asset": "-windows-amd-FULL\\.zip$", "format": "zip", "executable": "larp.exe", "keep": 2, "prereleases": 1 },
+  { "id": "larpcity-arc", "source": "larpcity/larp", "tag": "^v\\d+\\.\\d+\\.\\d+(-arc-rc\\.\\d+)?$", "asset": "-windows-arc-FULL\\.zip$", "format": "zip", "executable": "larp.exe", "keep": 2, "prereleases": 1 },
+  { "id": "larp-amd", "source": "iceboerg00/larp-amd", "tag": "^amd-\\d+(\\.\\d+)*$", "asset": "^larp-amd-[0-9.]+\\.zip$", "format": "zip", "executable": "larp.exe", "keep": 3, "prereleases": 0 },
+  { "id": "minixs", "source": "Androtim/MiniXS", "asset": "^MiniXS\\.exe$", "format": "exe", "executable": "MiniXS.exe", "keep": 2, "prereleases": 1 }
+]

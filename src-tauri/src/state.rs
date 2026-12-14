@@ -12,6 +12,11 @@ pub struct LauncherState {
     pub tools: crate::packages::Tools,
     #[serde(default)]
     pub studios: std::collections::BTreeMap<String, crate::studio::Studio>,
+    #[serde(default)]
+    pub runtimes: crate::components::RuntimeState,
+    /// Graphics settings per game and launch profile for the bound compatibility runtime.
+    #[serde(default)]
+    pub graphics: std::collections::BTreeMap<String, crate::presets::GameGraphics>,
 }
 
 #[derive(Serialize, Clone, Debug)]

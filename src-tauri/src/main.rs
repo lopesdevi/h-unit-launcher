@@ -1,9 +1,11 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 #![allow(non_upper_case_globals)]
 
+mod adapters;
 mod advisor;
 mod archive;
 mod catalog;
+mod components;
 mod covers;
 mod diagnostics;
 mod frames;
@@ -13,6 +15,7 @@ mod library;
 mod monitor;
 mod optimizer;
 mod packages;
+mod presets;
 mod process;
 mod saves;
 mod state;
@@ -341,11 +344,13 @@ async fn analyze_hardware(
     use_assistant: bool,
 ) -> Result<Analysis, String> {
     let hardware = state.hardware();
-    let local = advisor::analyze_locally(&hardware);
+    let catalog = catalog::load(state.base_directory(), false).await?;
+    let ranking = components::ranking(&catalog.components, &hardware);
+    let local = advisor::analyze_locally(&hardware, &ranking);
     if !use_assistant {
         return Ok(local);
     }
-    match advisor::analyze_with_proxy(&hardware).await {
+    match advisor::analyze_with_proxy(&hardware, &ranking, state.base_directory()).await {
         Ok(analysis) => Ok(analysis),
         Err(error) => Ok(Analysis {
             note: error,
@@ -440,6 +445,12 @@ fn main() {
             studio::studio_action,
             packages::package_action,
             catalog::catalog,
+            components::components,
+            components::component_action,
+            components::component_verify,
+            components::open_component_link,
+            adapters::graphics_state,
+            adapters::graphics_action,
             refresh_hardware,
             add_game,
             save_game,
@@ -512,7 +523,7 @@ fn visual_snapshot() {
         "studio_action":studio::change(&state,entry.id.clone(),"list".into(),None,None).unwrap(),
         "samples":monitor::live_samples(hw.primary_gpu.clone()),
         "overview": Overview{version:env!("CARGO_PKG_VERSION").into(),hardware:hw.clone(),games:vec![],running:None,proxy_configured:false,update_configured:true},
-        "analyze_hardware":advisor::analyze_locally(&hw),
+        "analyze_hardware":advisor::analyze_locally(&hw, &components::ranking(&catalog::embedded().unwrap().components, &hw)),
         "system_checks":diagnostics::system_checks(&hw,&[],hardware::free_space_mb(&dir)),
         "list_tweaks":optimizer::list(&optimizer_context(&state)),
         "applied_tweaks":[], "game_covers":{}, "package_action":{"installed":[],"tools":{}},
