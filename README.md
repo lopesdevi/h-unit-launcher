@@ -44,10 +44,12 @@ Measured GPU compatibility · signed catalog · per-game graphics presets · DLS
 
 | | |
 |---|---|
+| **First steps** | Three steps for players with no experience: the layer recommended for the measured hardware, the game build folder (the executable is found through `MicrosoftGame.config`) and **Apply and play**, which binds the layer and applies the recommended configuration. |
+| **Automatic updates** | The launcher installs its new signed version on start. Active layers update to the authors' newest stable release on start and every 6 hours, keeping the previous version for rollback. Both can be turned off. |
 | **Runtime manager** | One-click install of Xbox Series to Windows D3D12 compatibility layers from GitHub Releases. Versions sit side by side, with activate, rollback, per-file SHA-256 integrity checks, local file import and a change history. |
 | **Measured compatibility** | Reads Direct3D 12 feature level, Shader Model, Resource Binding Tier, enhanced barriers, wave32 lanes, mesh shaders, DXR tier and x86-64-v3 / AVX2 from the D3D12 runtime, never from the GPU's marketing name. Detects virtual machines, cloud instances and hybrid laptops. |
 | **Graphics presets** | Ultra Performance, Performance, Balanced, Quality, Ultra Quality, Low VRAM, Low RAM, Low Latency and Cloud Gaming, plus memory profiles for **4 GB to 64 GB of VRAM**. |
-| **Per-runtime adapters** | Writes only the `settings.ini` keys each project documents (upscaler, upscaler mode, frame generation, Reflex, frame rate, texture detail, draw scale…) with exact per-layer values. Backup first, read-back check after, one-click restore. |
+| **Every setting, per game** | Series S or Series X, streaming budget, resolution, window mode, HDR, upscaler, mode and sharpening, frame rate, frame generation up to 6x, Reflex and AMD Anti-Lag, texture and quality settings, ray-traced shadows, BVH and Ray Reconstruction, motion blur and depth of field. Only the `settings.ini` keys each project documents are written, with exact per-layer values; **Game default** hands a setting back to the game's menu. Backup first, read-back check after, one-click restore. |
 | **Upscaling and frame generation** | DLSS on GeForce RTX, FSR and XeSS where supported; DLSS Frame Generation and FSR Frame Generation only where the layer and the GPU allow it. |
 | **Isolated data** | Each layer gets its own `LARP_DATA_DIR` and `LARP_CACHE_DIR`, so runtimes never overwrite each other's saves, settings or shader caches. |
 | **Save library** | Progress categories, backup before every restore, import of saves found in known runtime folders (`saves` and `storage` together), ZIP export with path-traversal protection. |
@@ -57,9 +59,8 @@ Measured GPU compatibility · signed catalog · per-game graphics presets · DLS
 ## Quick start
 
 1. **Download** `H-Unit.Launcher_x.y.z_x64-setup.exe` (installer) or `H-Unit.Launcher.exe` (portable) from [Releases](https://github.com/lopesdevi/h-unit-launcher/releases) and compare its hash with `SHA256SUMS.txt`.
-2. **Add your game**: in **Library**, choose your own copy's `game_scarlett_master.exe`.
-3. **Install a runtime**: open **Builds and components**, check the measured compatibility and install the recommended layer. Required runtimes such as the Agility SDK come with it.
-4. **Apply and play**: in **Graphics settings**, bind the game to the runtime, apply the recommended preset and press **Play**.
+2. **First steps** opens on the first start: install the layer recommended for your PC (required runtimes such as the Agility SDK come with it), point to your own copy's build folder and press **Apply and play**.
+3. **Adjust anything** later in **Graphics settings**. Updates of the launcher and of the layers arrive on their own.
 
 ## Requirements
 
@@ -138,7 +139,7 @@ node scripts/catalog.mjs --check-downloads
 node scripts/proxy-contract.mjs
 ```
 
-Refresh the runtime catalog from upstream releases with `node scripts/catalog-sync.mjs --write`.
+Refresh the runtime catalog from upstream releases with `node scripts/catalog-sync.mjs --write`. The `Catalog` workflow does the same every 6 hours and publishes the signed result.
 
 | Path | Contents |
 |---|---|
@@ -151,8 +152,7 @@ Refresh the runtime catalog from upstream releases with `node scripts/catalog-sy
 
 ## Roadmap
 
-- Easy Setup: point at the game folder, get the runtime, preset and saves configured in four steps.
-- Optional upstream channel: newer releases straight from each author, verified against `SHA256SUMS.txt` and the GitHub digest.
+- Save import inside First steps.
 - Keyed locale files (pt-BR, en, es) with automatic system-language detection.
 
 ## Credits and upstream attribution
@@ -180,8 +180,7 @@ The launcher itself is released under the [MIT License](LICENSE). It does not in
 **Início rápido**
 
 1. Baixe o instalador ou o portátil em [Releases](https://github.com/lopesdevi/h-unit-launcher/releases) e confira o hash em `SHA256SUMS.txt`.
-2. Em **Biblioteca**, adicione o `game_scarlett_master.exe` da sua cópia.
-3. Em **Builds e componentes**, veja a compatibilidade medida da sua GPU e instale o componente recomendado.
-4. Em **Configurações gráficas**, vincule o jogo, aplique o preset recomendado e clique em **Jogar**.
+2. Na primeira abertura, **Primeiros passos** mostra a camada recomendada para o seu PC: instale, aponte a pasta da build da sua cópia e clique em **Aplicar e jogar**.
+3. Depois, ajuste tudo em **Configurações gráficas**: Series S ou X, orçamento de streaming, HDR, upscaling, Frame Generation, texturas, sombras com ray tracing e mais. O launcher e as camadas se atualizam sozinhos.
 
 As tabelas de [camadas suportadas](#supported-compatibility-layers), [perfis de memória](#memory-profiles-series-s-vs-series-x) e [códigos de saída](#troubleshooting-exit-codes) acima valem para as duas línguas. A interface do launcher está disponível em português do Brasil e em inglês.

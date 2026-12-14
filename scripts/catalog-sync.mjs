@@ -107,11 +107,34 @@ for (const source of sources) {
   console.log(`${source.id}: ${releases.map((r) => `${r.version}${r.channel === "prerelease" ? "*" : ""} (${r.entries} files, ${(r.unpacked_bytes / 1048576).toFixed(1)} MiB, ${r.executable})`).join(", ")}`);
 }
 
+// Key-order independent JSON, used to compare catalogs.
+function canonical(value) {
+  if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
+  if (value && typeof value === "object") return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${canonical(value[key])}`).join(",")}}`;
+  return JSON.stringify(value);
+}
+
 if (process.argv.includes("--write")) {
-  if (changed) {
+  const today = new Date().toISOString().slice(0, 10);
+  const against = process.argv.includes("--against") ? process.argv[process.argv.indexOf("--against") + 1] : null;
+  if (against) {
+    // Scheduled publishing: compare with the signed catalog already served. Launchers only
+    // accept a strictly higher version, so a change always moves past the published one.
+    const envelope = JSON.parse(readFileSync(against, "utf8"));
+    const published = JSON.parse(Buffer.from(envelope.payload, "base64").toString("utf8"));
+    const content = ({ version, published: date, ...rest }) => canonical(rest);
+    changed = content(published) !== content(catalog);
+    if (changed) {
+      catalog.version = Math.max(catalog.version, published.version + 1);
+      catalog.published = today;
+    } else {
+      catalog.version = published.version;
+      catalog.published = published.published;
+    }
+  } else if (changed) {
     catalog.version += 1;
-    catalog.published = new Date().toISOString().slice(0, 10);
+    catalog.published = today;
   }
   writeFileSync(catalog_path, JSON.stringify(catalog, null, 2) + "\n");
-  console.log(changed ? `catalog version ${catalog.version}` : "no release changes");
+  console.log(changed ? `catalog version ${catalog.version}` : `no release changes (version ${catalog.version})`);
 }

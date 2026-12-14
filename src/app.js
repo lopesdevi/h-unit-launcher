@@ -15,10 +15,11 @@ const icons = Object.fromEntries(Object.entries({
   temperature: "thermometer", clock: "clock", trash: "trash-2", rollback: "rotate-ccw", external: "external-link",
   close: "x", minimize: "minus", maximize: "square", ok: "circle-check", error: "circle-x", warning: "circle-alert", update: "circle-arrow-up", power: "power",
   panel: "panel-right", game: "gamepad-2", device: "fingerprint", history: "history", lock: "lock", wrench: "wrench",
-  package: "package", list: "list", timer: "timer", zap: "zap", server: "server",
+  package: "package", list: "list", timer: "timer", zap: "zap", server: "server", setup: "rocket",
 }).map(([key, name]) => [key, lucide[name]]));
 const views = [
   ["home", "Início"],
+  ["setup", "Primeiros passos"],
   ["library", "Biblioteca"],
   ["builds","Builds e componentes"],
   ["graphics","Configurações gráficas"],
@@ -385,7 +386,9 @@ function render_home() {
   const recent = [...games].sort((left, right) => (right.last_played ?? 0) - (left.last_played ?? 0))[0];
   const features = gpu ? [gpu.mesh_shaders && "mesh shaders", gpu.ray_tracing && "ray tracing"].filter(Boolean).join(", ") : "";
 
-  const top = recent
+  const top = setup_pending()
+    ? setup_teaser()
+    : recent
     ? hero(recent, recent.last_played ? "Continuar jogando" : "Pronto para jogar", [button("Detalhes", () => open_game(recent.id), { size: "large" }), play_button(recent)])
     : h("div", { class: "empty brand-home" }, h("img",{src:"assets/logo.png",width:238,alt:"H-Unit Launcher"}), h("h2", {}, "Sua biblioteca está vazia"), h("p", {}, "Adicione o executável de um jogo que você já tem instalado para criar perfis, guardar seus saves e acompanhar o desempenho."), button("Adicionar jogo", add_game, { kind: "primary", icon: "plus" }));
 
@@ -1123,14 +1126,14 @@ function render_about() {
       card(
         "Atualização",
         configured ? "As versões novas chegam pelo GitHub Releases, assinadas." : "Canal de atualização não configurado nesta compilação.",
-        h("div", { class: "stack" }, update?.available_version && h("div", { class: "alert" }, icon("download"), h("div", {}, h("strong", {}, `Versão ${update.available_version} disponível`), update.notes ?? "",update.size&&h("p",{},(update.size/1048576).toFixed(2)+" MiB"),h("p",{id:"download-progress"}))), h("div", { class: "row-actions" }, button("Procurar atualização", check_update, { icon: "refresh", disabled: !configured }), update?.available_version && button("Instalar agora", install_update, { kind: "primary", icon: "download" }), link("Todas as versões", "releases", "code"))),
+        h("div", { class: "stack" }, update?.available_version && h("div", { class: "alert" }, icon("download"), h("div", {}, h("strong", {}, `Versão ${update.available_version} disponível`), update.notes ?? "",update.size&&h("p",{},(update.size/1048576).toFixed(2)+" MiB"),h("p",{id:"download-progress"}))), h("div", { class: "row-actions" }, button("Procurar atualização", check_update, { icon: "refresh", disabled: !configured }), update?.available_version && button("Instalar agora", install_update, { kind: "primary", icon: "download" }), link("Todas as versões", "releases", "code")), auto_update_toggles()),
       ),
       card("Seus dados", "Biblioteca, perfis, capas, backups de save e o registro dos ajustes ficam numa pasta local do seu usuário.", h("div", {}, button("Abrir pasta de dados", reveal_data, { icon: "folder" }))),
     ),
   ];
 }
 
-const renderers = { saves:render_save_library, builds:render_components, graphics:render_graphics, presets:render_presets_library, dxvk:renderStudio, "local-builds":renderStudio, home: render_home, library: render_library, optimizer: render_optimizer, performance: render_performance, diagnostics: render_diagnostics, assistant: render_assistant, about: render_about };
+const renderers = { setup: render_setup, saves:render_save_library, builds:render_components, graphics:render_graphics, presets:render_presets_library, dxvk:renderStudio, "local-builds":renderStudio, home: render_home, library: render_library, optimizer: render_optimizer, performance: render_performance, diagnostics: render_diagnostics, assistant: render_assistant, about: render_about };
 
 function render() {
   if (!state.overview) return;
@@ -1206,7 +1209,7 @@ async function start() {
   await listen("component-progress",({payload})=>{
     if(!runtime.pending)return;
     runtime.progress=payload;
-    if(state.view==="builds")render();
+    if(["builds","setup"].includes(state.view))render();
   });
   await listen("frame-rate",({payload:[pid,fps]})=>{
     if(state.overview.running?.process_id!==pid)return;
@@ -1220,8 +1223,10 @@ async function start() {
   await listen("performance_sample", (event) => on_sample(event.payload));
   await listen("game_started", (event) => on_start(event.payload));
   await listen("game_exited", (event) => on_exit(event.payload));
+  if (preference("start", "home") === "home" && !state.overview.games.length) state.view = "setup";
   render();
   update_session();
+  schedule_auto_updates();
 }
 
 start().catch((error) => {

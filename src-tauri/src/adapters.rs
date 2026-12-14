@@ -28,8 +28,11 @@ pub struct IniSetting {
 pub struct Adapter {
     pub id: &'static str,
     pub frame_rates: &'static [u32],
+    /// `frame_generator` values the project documents, in the launcher's names.
+    pub frame_generators: &'static [&'static str],
     pub frame_generation_factors: &'static [&'static str],
-    pub settings: &'static [IniSetting],
+    /// Settings tables, read in order (picture page first, then the shared untested page).
+    pub tables: &'static [&'static [IniSetting]],
     /// Environment variables pointing at folders shipped beside the executable, set only
     /// when the folder exists.
     pub env_dirs: &'static [(&'static str, &'static str)],
@@ -37,19 +40,23 @@ pub struct Adapter {
     pub mutable: &'static [&'static str],
 }
 
+impl Adapter {
+    pub fn settings(&self) -> impl Iterator<Item = &'static IniSetting> + '_ {
+        self.tables.iter().flat_map(|table| table.iter())
+    }
+}
+
+/// Written instead of a value to drop the launcher's override (documented by every project:
+/// "Value `default` removes an override").
+const game_default: &str = "default";
+
 const upscaler_xess: Map = &[
-    ("game", "default"),
     ("off", "off"),
     ("fsr", "fsr"),
     ("dlss", "dlss"),
     ("xess", "xess"),
 ];
-const upscaler_plain: Map = &[
-    ("game", "default"),
-    ("off", "off"),
-    ("fsr", "fsr"),
-    ("dlss", "dlss"),
-];
+const upscaler_plain: Map = &[("off", "off"), ("fsr", "fsr"), ("dlss", "dlss")];
 const modes_full: Map = &[
     ("native", "native"),
     ("ultra_quality", "ultra quality"),
@@ -65,7 +72,19 @@ const modes_amd: Map = &[
     ("performance", "performance"),
     ("ultra_performance", "ultra performance"),
 ];
-const reflex: Map = &[("off", "off"), ("on", "on")];
+const reflex: Map = &[("off", "off"), ("on", "on"), ("boost", "boost")];
+const switch: Map = &[("off", "off"), ("on", "on")];
+const sharpening: Map = &[
+    ("off", "off"),
+    ("0.2", "0.2"),
+    ("0.4", "0.4"),
+    ("0.6", "0.6"),
+    ("0.8", "0.8"),
+    ("1", "1"),
+];
+const display_mode: Map = &[("borderless", "borderless"), ("windowed", "windowed")];
+/// larp-amd documents `borderless = off|on` instead of `display_mode`.
+const borderless: Map = &[("borderless", "on"), ("windowed", "off")];
 const texture_detail: Map = &[
     ("low", "2 levels down"),
     ("medium", "1 level down"),
@@ -116,93 +135,122 @@ macro_rules! setting {
     };
 }
 
-const vodka_settings: &[IniSetting] = &[
+/// Keys every project lists on its "Untested" page with identical values (Appendix B of
+/// docs/research/compat-layers.md).
+const untested_shared: &[IniSetting] = &[
+    setting!(
+        "shadow_quality",
+        "directional_shadow_quality",
+        quality,
+        untested
+    ),
+    setting!(
+        "local_shadow_quality",
+        "local_shadow_quality",
+        quality,
+        untested
+    ),
+    setting!("soft_shadows", "shadow_soft_shadows", quality, untested),
+    setting!("lighting_quality", "lighting_quality", quality, untested),
+    setting!(
+        "global_illumination_quality",
+        "global_illumination_quality",
+        quality,
+        untested
+    ),
+    setting!(
+        "reflection_quality",
+        "reflection_quality",
+        quality,
+        untested
+    ),
+    setting!(
+        "volumetrics_quality",
+        "volumetrics_quality",
+        quality,
+        untested
+    ),
+    setting!("water_quality", "water_quality", quality, untested),
+    setting!("particle_quality", "particle_quality", quality, untested),
+    setting!("tree_quality", "tree_quality", quality, untested),
+    setting!("tessellation", "tessellation", quality, untested),
+    setting!(
+        "texture_streaming_quality",
+        "texture_streaming_quality",
+        quality,
+        untested
+    ),
+    setting!(
+        "rt_sun_shadows",
+        "rt_directional_shadows",
+        quality,
+        untested
+    ),
+    setting!("rt_local_shadows", "rt_local_shadows", quality, untested),
+    setting!("rt_dynamic_shadows", "rt_dynamic_shadows", switch, untested),
+    setting!(
+        "rt_distant_light_shadows",
+        "rt_lod_light_shadows",
+        switch,
+        untested
+    ),
+    setting!("rt_bvh_quality", "bvh_quality", quality, untested),
+];
+
+const vodka_picture: &[IniSetting] = &[
     setting!("upscaler", "upscaler", upscaler_xess),
     setting!("upscaler_mode", "upscaler_mode", modes_full),
+    setting!("sharpening", "upscaler_sharpening", sharpening),
     setting!("reflex", "reflex", reflex),
+    setting!("window_mode", "display_mode", display_mode),
+    setting!("hdr", "hdr", switch),
+    setting!("ray_reconstruction", "ray_reconstruction", switch),
     setting!("texture_quality", "texture_detail", texture_detail),
     setting!("draw_distance", "draw_scale", draw_vodka),
     setting!("object_density", "crowd_density", density),
     setting!("object_density", "traffic_density", density),
-    setting!(
-        "shadow_quality",
-        "directional_shadow_quality",
-        quality,
-        untested
-    ),
-    setting!("lighting_quality", "lighting_quality", quality, untested),
-    setting!(
-        "reflection_quality",
-        "reflection_quality",
-        quality,
-        untested
-    ),
+    setting!("motion_blur", "motion_blur", switch),
+    setting!("depth_of_field", "depth_of_field", switch),
 ];
-const larpcity_settings: &[IniSetting] = &[
+const rdna_picture: &[IniSetting] = &[setting!("amd_anti_lag", "anti_lag", switch)];
+const larpcity_picture: &[IniSetting] = &[
     setting!("upscaler", "upscaler", upscaler_plain),
     setting!("upscaler_mode", "upscaler_mode", modes_full),
+    setting!("sharpening", "upscaler_sharpening", sharpening),
     setting!("reflex", "reflex", reflex),
+    setting!("amd_anti_lag", "antilag2", switch),
+    setting!("hdr", "hdr", switch),
     setting!("texture_quality", "texture_detail", texture_detail),
     setting!("draw_distance", "draw_scale", draw_larpcity),
-    setting!(
-        "shadow_quality",
-        "directional_shadow_quality",
-        quality,
-        untested
-    ),
-    setting!("lighting_quality", "lighting_quality", quality, untested),
-    setting!(
-        "reflection_quality",
-        "reflection_quality",
-        quality,
-        untested
-    ),
+    setting!("motion_blur", "motion_blur", switch),
 ];
-const larp_amd_settings: &[IniSetting] = &[
+const larp_amd_picture: &[IniSetting] = &[
     setting!("upscaler", "upscaler", upscaler_plain),
     setting!("upscaler_mode", "upscaler_mode", modes_amd),
+    setting!("sharpening", "upscaler_sharpening", sharpening),
     setting!("reflex", "reflex", reflex),
+    setting!("amd_anti_lag", "antilag2", switch),
+    setting!("window_mode", "borderless", borderless),
     setting!("texture_quality", "texture_detail", texture_detail),
-    setting!(
-        "shadow_quality",
-        "directional_shadow_quality",
-        quality,
-        untested
-    ),
-    setting!("lighting_quality", "lighting_quality", quality, untested),
-    setting!(
-        "reflection_quality",
-        "reflection_quality",
-        quality,
-        untested
-    ),
+    setting!("motion_blur", "motion_blur", switch),
+    setting!("depth_of_field", "depth_of_field", switch),
 ];
-const minixs_settings: &[IniSetting] = &[
+const minixs_picture: &[IniSetting] = &[
     setting!("upscaler", "upscaler", upscaler_plain),
     setting!("upscaler_mode", "upscaler_mode", modes_full),
+    setting!("sharpening", "upscaler_sharpening", sharpening),
     setting!("reflex", "reflex", reflex),
     setting!("texture_quality", "texture_detail", texture_detail),
-    setting!(
-        "shadow_quality",
-        "directional_shadow_quality",
-        quality,
-        untested
-    ),
-    setting!("lighting_quality", "lighting_quality", quality, untested),
-    setting!(
-        "reflection_quality",
-        "reflection_quality",
-        quality,
-        untested
-    ),
+    setting!("motion_blur", "motion_blur", switch),
 ];
 
 pub const adapters: &[Adapter] = &[
     Adapter {
         id: "vodka",
         frame_rates: &[20, 30, 40, 60],
+        frame_generators: &["dlss", "fsr", "xess"],
         frame_generation_factors: &["2x", "3x", "4x"],
-        settings: vodka_settings,
+        tables: &[vodka_picture, untested_shared],
         env_dirs: &[
             ("LARP_FSR_PATH", "fsr"),
             ("LARP_DLSS_PATH", "dlss"),
@@ -213,16 +261,18 @@ pub const adapters: &[Adapter] = &[
     Adapter {
         id: "vodka-rdna",
         frame_rates: &[20, 30, 40, 60],
+        frame_generators: &["dlss", "fsr", "xess"],
         frame_generation_factors: &["2x", "3x", "4x"],
-        settings: vodka_settings,
+        tables: &[vodka_picture, rdna_picture, untested_shared],
         env_dirs: &[("LARP_FSR_PATH", "fsr"), ("LARP_XESS_PATH", "xess")],
         mutable: &["play.txt"],
     },
     Adapter {
         id: "larpcity",
         frame_rates: &[15, 20, 25, 30, 40, 60],
-        frame_generation_factors: &["2x", "3x", "4x"],
-        settings: larpcity_settings,
+        frame_generators: &["dlss", "fsr"],
+        frame_generation_factors: &["2x", "3x", "4x", "5x", "6x"],
+        tables: &[larpcity_picture, untested_shared],
         env_dirs: &[
             ("LARP_DLSS_PATH", "dlss"),
             ("LARP_FSR_PATH", "fsr"),
@@ -233,8 +283,9 @@ pub const adapters: &[Adapter] = &[
     Adapter {
         id: "larp-amd",
         frame_rates: &[30, 40, 60, 120, 240],
-        frame_generation_factors: &["2x", "3x", "4x"],
-        settings: larp_amd_settings,
+        frame_generators: &["dlss", "fsr", "xess"],
+        frame_generation_factors: &["2x", "3x", "4x", "5x", "6x"],
+        tables: &[larp_amd_picture, untested_shared],
         env_dirs: &[
             ("LARP_DLSS_PATH", "dlss"),
             ("LARP_FSR_PATH", "fsr"),
@@ -245,8 +296,9 @@ pub const adapters: &[Adapter] = &[
     Adapter {
         id: "minixs",
         frame_rates: &[30, 40, 60],
+        frame_generators: &["dlss", "fsr"],
         frame_generation_factors: &["2x", "3x", "4x"],
-        settings: minixs_settings,
+        tables: &[minixs_picture, untested_shared],
         env_dirs: &[("LARP_FSR_PATH", "fsr"), ("LARP_DLSS_PATH", "dlss")],
         mutable: &[],
     },
@@ -270,8 +322,38 @@ const launch_parameters: &[&str] = &[
     "frame_generation_factor",
 ];
 
+/// Parameters written only to the command line or the environment: "game" has no meaning
+/// there, so the launcher's own default is used instead.
+const start_only: &[&str] = &["console_profile", "stream_budget_mb", "resolution"];
+
 fn supports(a: &Adapter, param: &str) -> bool {
-    launch_parameters.contains(&param) || a.settings.iter().any(|s| s.param == param)
+    launch_parameters.contains(&param) || a.settings().any(|s| s.param == param)
+}
+
+/// Values offered for a parameter on this runtime: the documented ones, plus "game" for
+/// everything stored in settings.ini.
+fn options_for(a: &Adapter, p: &presets::Parameter) -> Vec<String> {
+    let mut options: Vec<String> = match (p.id, &p.kind) {
+        ("frame_generation", _) => std::iter::once("off")
+            .chain(a.frame_generators.iter().copied())
+            .map(String::from)
+            .collect(),
+        ("frame_generation_factor", _) => a
+            .frame_generation_factors
+            .iter()
+            .map(|f| f.to_string())
+            .collect(),
+        (_, presets::Kind::Range(..)) => return Vec::new(),
+        (_, presets::Kind::Choice(list)) => match a.settings().find(|s| s.param == p.id) {
+            Some(s) => s.map.iter().map(|(from, _)| from.to_string()).collect(),
+            None => list.iter().map(|s| s.to_string()).collect(),
+        },
+    };
+    options.dedup();
+    if !start_only.contains(&p.id) && p.id != "frame_generation_factor" {
+        options.insert(0, "game".into());
+    }
+    options
 }
 
 /// Largest documented frame rate not above the request; 0 asks for the highest.
@@ -291,11 +373,13 @@ pub fn nearest_frame_rate(a: &Adapter, wanted: u32) -> u32 {
 /// Concrete `settings.ini` lines for the given launcher-neutral values.
 pub fn ini_values(a: &Adapter, values: &BTreeMap<String, String>) -> Vec<(String, String)> {
     let mut out: Vec<(String, String)> = Vec::new();
-    for s in a.settings {
+    for s in a.settings() {
         let Some(value) = values.get(s.param) else {
             continue;
         };
-        if let Some((_, concrete)) = s.map.iter().find(|(from, _)| *from == value) {
+        if value == "game" {
+            out.push((s.key.into(), game_default.into()));
+        } else if let Some((_, concrete)) = s.map.iter().find(|(from, _)| *from == value) {
             out.push((s.key.into(), (*concrete).into()));
         }
     }
@@ -304,7 +388,11 @@ pub fn ini_values(a: &Adapter, values: &BTreeMap<String, String>) -> Vec<(String
     }
     match values.get("frame_generation").map(String::as_str) {
         Some("off") => out.push(("frame_generation".into(), "off".into())),
-        Some(generator @ ("fsr" | "dlss")) => {
+        Some("game") => {
+            out.push(("frame_generator".into(), game_default.into()));
+            out.push(("frame_generation".into(), game_default.into()));
+        }
+        Some(generator) if a.frame_generators.contains(&generator) => {
             let factor = values
                 .get("frame_generation_factor")
                 .filter(|f| a.frame_generation_factors.contains(&f.as_str()))
@@ -647,6 +735,7 @@ pub fn plan(
         "--console".to_string(),
         values
             .get("console_profile")
+            .filter(|v| matches!(v.as_str(), "series-s" | "series-x"))
             .cloned()
             .unwrap_or_else(|| "series-s".into()),
     ];
@@ -678,7 +767,10 @@ pub fn plan(
             env.push(((*name).to_string(), path.display().to_string()));
         }
     }
-    if let Some(resolution) = values.get("resolution").filter(|r| *r != "native") {
+    if let Some(resolution) = values
+        .get("resolution")
+        .filter(|r| !matches!(r.as_str(), "native" | "game"))
+    {
         env.push(("LARP_RESOLUTION".into(), resolution.clone()));
     }
     Ok(Some(LaunchPlan {
@@ -693,6 +785,7 @@ pub fn plan(
 #[derive(Serialize)]
 pub struct ParameterView {
     id: &'static str,
+    group: &'static str,
     label: &'static str,
     options: Vec<String>,
     range: Option<(u32, u32)>,
@@ -709,6 +802,7 @@ pub struct GraphicsView {
     preset: String,
     values: BTreeMap<String, String>,
     history: Vec<Revision>,
+    groups: &'static [(&'static str, &'static str)],
     parameters: Vec<ParameterView>,
     title_id: Option<String>,
     settings_file: Option<String>,
@@ -818,11 +912,16 @@ pub(crate) fn view(state: &StateManager, entry_id: &str) -> Result<GraphicsView,
         .iter()
         .map(|p| {
             let settings: Vec<&IniSetting> = a
-                .map(|a| a.settings.iter().filter(|s| s.param == p.id).collect())
+                .map(|a| a.settings().filter(|s| s.param == p.id).collect())
                 .unwrap_or_default();
-            let (options, range) = match p.kind {
-                presets::Kind::Choice(list) => (list.iter().map(|s| s.to_string()).collect(), None),
-                presets::Kind::Range(low, high) => (Vec::new(), Some((low, high))),
+            let range = match p.kind {
+                presets::Kind::Choice(_) => None,
+                presets::Kind::Range(low, high) => Some((low, high)),
+            };
+            let options = match (a, &p.kind) {
+                (Some(a), _) => options_for(a, p),
+                (None, presets::Kind::Choice(list)) => list.iter().map(|s| s.to_string()).collect(),
+                (None, presets::Kind::Range(..)) => Vec::new(),
             };
             let written_as = match p.id {
                 "console_profile" => vec!["--console".into()],
@@ -834,17 +933,9 @@ pub(crate) fn view(state: &StateManager, entry_id: &str) -> Result<GraphicsView,
                 }
                 _ => settings.iter().map(|s| s.key.to_string()).collect(),
             };
-            let options = match (p.id, a) {
-                ("upscaler", Some(a)) | ("upscaler_mode", Some(a)) => a
-                    .settings
-                    .iter()
-                    .find(|s| s.param == p.id)
-                    .map(|s| s.map.iter().map(|(k, _)| k.to_string()).collect())
-                    .unwrap_or(options),
-                _ => options,
-            };
             ParameterView {
                 id: p.id,
+                group: p.group,
                 label: p.label,
                 options,
                 range,
@@ -883,6 +974,7 @@ pub(crate) fn view(state: &StateManager, entry_id: &str) -> Result<GraphicsView,
         preset: profile.preset.clone(),
         values: profile.values.clone(),
         history: profile.history.clone(),
+        groups: presets::groups,
         parameters,
         settings_file: settings_path.map(|p| p.display().to_string()),
         current_settings,
@@ -1092,6 +1184,87 @@ mod tests {
     }
 
     #[test]
+    fn full_settings_follow_the_documented_keys() {
+        let values: BTreeMap<String, String> = [
+            ("window_mode", "windowed"),
+            ("hdr", "on"),
+            ("amd_anti_lag", "on"),
+            ("rt_sun_shadows", "high"),
+            ("rt_dynamic_shadows", "off"),
+            ("ray_reconstruction", "on"),
+            ("sharpening", "0.4"),
+            ("object_density", "game"),
+            ("frame_generation", "xess"),
+            ("frame_generation_factor", "6x"),
+        ]
+        .into_iter()
+        .map(|(k, v)| (k.to_string(), v.to_string()))
+        .collect();
+        let has = |lines: &[(String, String)], key: &str, value: &str| {
+            lines.iter().any(|(k, v)| k == key && v == value)
+        };
+        let vodka = ini_values(adapter("vodka").unwrap(), &values);
+        assert!(has(&vodka, "display_mode", "windowed"));
+        assert!(has(&vodka, "hdr", "on"));
+        assert!(has(&vodka, "rt_directional_shadows", "high"));
+        assert!(has(&vodka, "rt_dynamic_shadows", "off"));
+        assert!(has(&vodka, "ray_reconstruction", "on"));
+        assert!(has(&vodka, "upscaler_sharpening", "0.4"));
+        assert!(has(&vodka, "crowd_density", "default"), "game default");
+        assert!(has(&vodka, "traffic_density", "default"));
+        assert!(has(&vodka, "frame_generator", "xess"));
+        assert!(
+            has(&vodka, "frame_generation", "2x"),
+            "6x is not documented by VODKA"
+        );
+        assert!(
+            !vodka.iter().any(|(k, _)| k == "anti_lag"),
+            "Anti-Lag is RDNA only"
+        );
+        let rdna = ini_values(adapter("vodka-rdna").unwrap(), &values);
+        assert!(has(&rdna, "anti_lag", "on"));
+        let amd = ini_values(adapter("larp-amd").unwrap(), &values);
+        assert!(
+            has(&amd, "borderless", "off"),
+            "windowed is borderless = off"
+        );
+        assert!(has(&amd, "antilag2", "on"));
+        assert!(has(&amd, "frame_generation", "6x"));
+        assert!(
+            !amd.iter().any(|(k, _)| k == "hdr"),
+            "larp-amd keeps HDR elsewhere"
+        );
+        let city = ini_values(adapter("larpcity").unwrap(), &values);
+        assert!(
+            !city.iter().any(|(k, _)| k == "frame_generator"),
+            "no XeSS FG"
+        );
+        assert!(!city.iter().any(|(k, _)| k == "display_mode"));
+        let minixs = ini_values(adapter("minixs").unwrap(), &values);
+        assert!(has(&minixs, "rt_directional_shadows", "high"));
+        assert!(!minixs
+            .iter()
+            .any(|(k, _)| k == "hdr" || k == "ray_reconstruction"));
+        let mut game: BTreeMap<String, String> = BTreeMap::new();
+        game.insert("frame_generation".into(), "game".into());
+        let lines = ini_values(adapter("minixs").unwrap(), &game);
+        assert!(
+            has(&lines, "frame_generator", "default") && has(&lines, "frame_generation", "default")
+        );
+    }
+
+    #[test]
+    fn options_offer_game_default_only_for_file_settings() {
+        let a = adapter("larpcity").unwrap();
+        let options = |id: &str| options_for(a, presets::parameter(id).unwrap());
+        assert_eq!(options("console_profile"), ["series-s", "series-x"]);
+        assert_eq!(options("frame_generation"), ["game", "off", "dlss", "fsr"]);
+        assert_eq!(options("upscaler"), ["game", "off", "fsr", "dlss"]);
+        assert_eq!(options("frame_generation_factor").len(), 5);
+        assert!(options("stream_budget_mb").is_empty());
+    }
+
+    #[test]
     fn settings_roundtrip_with_backup_and_restore() {
         let base = std::env::temp_dir().join(new_identifier());
         fs::create_dir_all(&base).unwrap();
@@ -1124,7 +1297,7 @@ mod tests {
             assert!(adapter(&c.adapter).is_some(), "{}", c.id);
         }
         for a in adapters {
-            for s in a.settings {
+            for s in a.settings() {
                 assert!(presets::parameter(s.param).is_some(), "{}", s.param);
                 for (from, _) in s.map {
                     assert!(presets::value_ok(s.param, from), "{} {from}", s.param);

@@ -3,10 +3,10 @@
 const graphics = { game: null, view: null, pending: false, draft: null };
 
 const value_labels = {
-  "series-s": "Series S", "series-x": "Series X", native: "Nativa", game: "Padrão do runtime", off: "Desligado", on: "Ligado",
+  "series-s": "Series S", "series-x": "Series X", native: "Nativa", game: "Padrão do jogo", off: "Desligado", on: "Ligado",
   fsr: "FSR", dlss: "DLSS", xess: "XeSS", ultra_quality: "Ultra qualidade", quality: "Qualidade", balanced: "Equilibrado",
   performance: "Desempenho", ultra_performance: "Ultra desempenho", low: "Baixo", medium: "Médio", high: "Alto", ultra: "Ultra",
-  fxaa: "FXAA", taa: "TAA", "2x": "2x", "3x": "3x", "4x": "4x",
+  boost: "Ligado + Boost", borderless: "Tela cheia sem bordas", windowed: "Janela", "2x": "2x", "3x": "3x", "4x": "4x", "5x": "5x", "6x": "6x",
 };
 
 async function graphics_call(action, extra = {}) {
@@ -64,6 +64,15 @@ async function apply_values(preset, values) {
 
 function parameter_control(parameter, draft) {
   const current = draft[parameter.id];
+  if (parameter.id === "frame_rate" && graphics.view?.frame_rates?.length) {
+    const rates = { "": "Não definir", 0: "O maior aceito", ...Object.fromEntries(graphics.view.frame_rates.map((rate) => [rate, `${rate} FPS`])) };
+    const control = select(rates, current ?? "", (value) => {
+      if (value === "") delete draft[parameter.id];
+      else draft[parameter.id] = String(value);
+    });
+    control.disabled = !parameter.supported;
+    return control;
+  }
   if (parameter.range) {
     return h("input", { type: "number", min: parameter.range[0], max: parameter.range[1], value: current ?? "", placeholder: "não definir", disabled: !parameter.supported, oninput: (event) => {
       const text = event.target.value.trim();
@@ -80,18 +89,40 @@ function parameter_control(parameter, draft) {
   return control;
 }
 
+function parameter_hint(view, parameter) {
+  const recommended = view.recommended?.[parameter.id];
+  const written = parameter.written_as.length ? `grava ${parameter.written_as.join(" / ")}` : "";
+  return recommended === undefined ? written : `Recomendado: ${value_text(recommended)}${written ? ` · ${written}` : ""}`;
+}
+
 function custom_editor(view) {
   if (!graphics.draft) graphics.draft = { ...view.values };
   const draft = graphics.draft;
   const supported = view.parameters.filter((p) => p.supported);
   const unsupported = view.parameters.filter((p) => !p.supported);
+  const groups = (view.groups ?? [["all", "Ajustes"]])
+    .map(([id, label]) => [label, supported.filter((p) => !view.groups || p.group === id)])
+    .filter(([, items]) => items.length);
   return card(
-    "Custom",
-    "Valores por parâmetro. Só aparecem os parâmetros que este componente documenta; o resto fica de fora.",
+    "Todos os ajustes",
+    "Escolha cada valor ou use Padrão do jogo para devolver o controle ao menu do jogo. Só aparecem os ajustes que esta camada documenta; os marcados como não testados vêm da página Untested do próprio projeto.",
     [
-      h("div", { class: "param-grid" }, supported.map((parameter) => field(parameter.label + (parameter.untested ? " (não testado pelo projeto)" : ""), parameter_control(parameter, draft), `Gravado como ${parameter.written_as.join(" / ")}`))),
+      groups.map(([label, items]) =>
+        h(
+          "div",
+          { class: "param-group" },
+          h("h3", {}, label),
+          h("div", { class: "param-grid" }, items.map((parameter) => field([parameter.label, parameter.untested && " · não testado pelo projeto"], parameter_control(parameter, draft), parameter_hint(view, parameter)))),
+        ),
+      ),
       unsupported.length > 0 && h("p", { class: "muted" }, `Não suportado por este componente: ${unsupported.map((p) => p.label).join(", ")}.`),
-      h("div", { class: "row-actions" }, button("Aplicar valores", () => apply_values("Custom", { ...draft }), { kind: "primary", disabled: graphics.pending }), button("Descartar edição", () => { graphics.draft = null; render(); }, { kind: "ghost" })),
+      h(
+        "div",
+        { class: "row-actions" },
+        button("Aplicar valores", () => apply_values("Custom", { ...draft }), { kind: "primary", disabled: graphics.pending }),
+        button("Preencher com o recomendado", () => { graphics.draft = { ...draft, ...view.recommended }; render(); }, { disabled: !Object.keys(view.recommended ?? {}).length }),
+        button("Descartar edição", () => { graphics.draft = null; render(); }, { kind: "ghost" }),
+      ),
     ],
   );
 }

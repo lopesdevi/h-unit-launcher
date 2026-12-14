@@ -47,6 +47,54 @@ const english = {
   "Processador ": "Processor ", "Memória de vídeo": "Video memory", "Jogo em execução": "Game running", "Nenhum jogo em execução": "No game running",
   "Captura de desempenho": "Performance capture", "Temperatura e energia": "Temperature and power", "Frequência": "Clock",
   "Exigido": "Required", "Medido": "Measured", "Builds locais": "Local builds", "Lendo o hardware…": "Reading hardware…",
+  // First steps and automatic updates
+  "Primeiros passos": "First steps", "Começar": "Start", "Comece em três passos": "Start in three steps",
+  "O launcher mostra a camada recomendada para o seu hardware, instala, acha o jogo pela pasta e aplica a configuração certa. Você só clica em Jogar.":
+    "The launcher shows the layer recommended for your hardware, installs it, finds the game from its folder and applies the right configuration. You just click Play.",
+  "A camada certa para o seu PC, a pasta do jogo e Jogar. Depois disso, launcher e camadas se atualizam sozinhos.":
+    "The right layer for your PC, the game folder and Play. After that, the launcher and the layers update themselves.",
+  "Camada de compatibilidade": "Compatibility layer", "Camada recomendada para o seu PC": "Recommended layer for your PC",
+  "Nenhuma camada do catálogo passou na verificação deste PC.": "No layer in the catalog passed the checks on this PC.",
+  "Ver os requisitos": "See the requirements", "Detalhes da camada": "Layer details", "Onde está o jogo": "Where the game is",
+  "Mostre a pasta da build que você já tem. O launcher acha o executável pelo MicrosoftGame.config. Nenhum arquivo do jogo é baixado ou enviado.":
+    "Point to the build folder you already have. The launcher finds the executable through MicrosoftGame.config. No game file is downloaded or uploaded.",
+  "Sem MicrosoftGame.config com TitleId nesta pasta. O jogo abre com perfil de console e orçamento, mas os ajustes do settings.ini ficam de fora.":
+    "No MicrosoftGame.config with a TitleId in this folder. The game starts with the console profile and budget, but settings.ini values are left out.",
+  "Trocar a pasta": "Change folder", "Escolher a pasta do jogo": "Choose the game folder", "Escolher o .exe": "Choose the .exe",
+  "Conclua os passos acima para liberar o botão.": "Finish the steps above to enable the button.",
+  "A configuração deste jogo já está aplicada.": "This game's configuration is already applied.",
+  "Ao jogar pela primeira vez, o launcher aplica a configuração recomendada para o seu hardware e guarda uma cópia do arquivo anterior.":
+    "On the first launch, the launcher applies the configuration recommended for your hardware and keeps a copy of the previous file.",
+  "Aplicar e jogar": "Apply and play", "Ajustar tudo": "Adjust everything", "Perfil de console": "Console profile",
+  "Orçamento de streaming": "Streaming budget", "Automático": "Automatic", "Padrão do jogo": "Game default",
+  "Atualizações automáticas": "Automatic updates",
+  "Você recebe as versões novas sem fazer nada. Desligue aqui se preferir atualizar à mão.": "New versions arrive without any action. Turn this off to update by hand.",
+  "Atualizar o launcher sozinho": "Update the launcher automatically",
+  "Ao abrir, baixa a versão nova assinada, instala e reinicia. Nunca durante um jogo.": "On start, downloads the new signed version, installs it and restarts. Never during a game.",
+  "Atualizar as camadas sozinho": "Update the layers automatically",
+  "Ao abrir e a cada 6 horas, instala a versão estável nova de cada camada ativa, confere o SHA-256 e ativa. A anterior fica para rollback.":
+    "On start and every 6 hours, installs the new stable version of each active layer, checks its SHA-256 and activates it. The previous one stays for rollback.",
+  "Guardar só a versão anterior": "Keep only the previous version",
+  "Depois de atualizar, apaga as versões baixadas mais antigas que a anterior. Arquivos importados por você ficam.":
+    "After an update, deletes downloaded versions older than the previous one. Files you imported stay.",
+  // Grouped graphics settings
+  "Todos os ajustes": "All settings", "Preencher com o recomendado": "Fill with the recommendation", "O maior aceito": "Highest accepted",
+  "Escolha cada valor ou use Padrão do jogo para devolver o controle ao menu do jogo. Só aparecem os ajustes que esta camada documenta; os marcados como não testados vêm da página Untested do próprio projeto.":
+    "Pick each value or use Game default to hand control back to the game's menu. Only settings documented by this layer appear; those marked as not tested come from the project's own Untested page.",
+  " · não testado pelo projeto": " · not tested by the project", "Ligado": "On", "Desligado": "Off", "Ligado + Boost": "On + Boost",
+  "Tela cheia sem bordas": "Borderless fullscreen", "Janela": "Windowed", "Baixo": "Low", "Médio": "Medium", "Alto": "High",
+  "Nativa": "Native", "Ultra qualidade": "Ultra quality", "Ultra desempenho": "Ultra performance",
+  "Console e memória": "Console and memory", "Imagem e tela": "Image and display", "Quadros e latência": "Frames and latency",
+  "Qualidade": "Quality", "Efeitos": "Effects", "Resolução": "Resolution", "Modo de janela": "Window mode",
+  "Orçamento de streaming (MB, 0 = automático)": "Streaming budget (MB, 0 = automatic)", "Modo do upscaling": "Upscaling mode",
+  "Nitidez do upscaling": "Upscaling sharpness", "Limite de FPS (0 = o maior aceito)": "FPS limit (0 = highest accepted)",
+  "Multiplicador de quadros": "Frame multiplier", "Streaming de texturas": "Texture streaming", "Distância de renderização": "Draw distance",
+  "Densidade de pessoas e trânsito": "Crowd and traffic density", "Sombras do sol": "Sun shadows", "Sombras de luzes locais": "Local light shadows",
+  "Sombras suaves": "Soft shadows", "Iluminação": "Lighting", "Iluminação global": "Global illumination", "Reflexos": "Reflections",
+  "Efeitos volumétricos": "Volumetric effects", "Água": "Water", "Partículas": "Particles", "Árvores": "Trees", "Tesselação": "Tessellation",
+  "Sombras do sol com RT": "RT sun shadows", "Sombras de luzes locais com RT": "RT local light shadows",
+  "Sombras dinâmicas com RT": "RT dynamic shadows", "Sombras de luzes distantes com RT": "RT distant light shadows",
+  "Qualidade da estrutura de RT (BVH)": "RT structure quality (BVH)", "Desfoque de movimento": "Motion blur", "Profundidade de campo": "Depth of field",
 };
 
 const language = (() => {

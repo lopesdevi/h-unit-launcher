@@ -1,5 +1,12 @@
 # H-Unit Launcher
 
+## 0.6.0 • 14/12/2026
+
+- Primeiros passos: a camada recomendada para o seu hardware, a pasta da build do jogo (o executável é achado pelo MicrosoftGame.config) e Aplicar e jogar, que vincula a camada e aplica a configuração recomendada.
+- Atualização automática do launcher ao abrir e das camadas ativas ao abrir e a cada 6 horas, com a versão anterior guardada para rollback. As duas podem ser desligadas em Configurações.
+- O catálogo assinado passa a acompanhar sozinho os releases estáveis dos autores, a cada 6 horas.
+- Todos os ajustes documentados por camada, em grupos: Series S ou X, orçamento, resolução, janela, HDR, nitidez, Frame Generation até 6x, Reflex com Boost, AMD Anti-Lag, qualidade, sombras com ray tracing, BVH, Ray Reconstruction e efeitos. "Padrão do jogo" devolve cada ajuste ao menu do jogo.
+
 ## 0.5.1 • 14/12/2026
 
 - Análise por IA ligada: o launcher consulta o proxy no Cloudflare (Claude Haiku 5.5) uma única vez por PC e guarda a resposta. Sem internet ou sem o proxy, continua valendo a recomendação local.

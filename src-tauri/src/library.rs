@@ -104,21 +104,107 @@ pub fn default_profile() -> Profile {
     }
 }
 
-pub fn entry_from_executable(executable: &str) -> Result<GameEntry, String> {
-    let path = Path::new(executable);
-    if !path.is_file()
-        || !path
+/// The GDK manifest beside a game build, when present and reasonably small.
+fn game_config(folder: &Path) -> Option<String> {
+    let file = folder.join("MicrosoftGame.config");
+    if std::fs::metadata(&file).ok()?.len() > 1 << 20 {
+        return None;
+    }
+    std::fs::read_to_string(file).ok()
+}
+
+/// Values of `attribute` on every `<element ...>` tag, matching whole attribute names only.
+fn attribute_values<'a>(text: &'a str, element: &str, attribute: &str) -> Vec<&'a str> {
+    let open = format!("<{element}");
+    let needle = format!("{attribute}=\"");
+    let mut out = Vec::new();
+    let mut rest = text;
+    while let Some(start) = rest.find(&open) {
+        let after = &rest[start + open.len()..];
+        let end = after.find('>').unwrap_or(after.len());
+        let tag = &after[..end];
+        if tag.starts_with(char::is_whitespace) {
+            let value = tag
+                .match_indices(&needle)
+                .find(|(i, _)| tag[..*i].ends_with(char::is_whitespace))
+                .map(|(i, _)| &tag[i + needle.len()..])
+                .and_then(|value| value.find('"').map(|close| &value[..close]));
+            out.extend(value);
+        }
+        rest = &after[end..];
+    }
+    out
+}
+
+fn is_exe(path: &Path) -> bool {
+    path.is_file()
+        && path
             .extension()
             .is_some_and(|extension| extension.eq_ignore_ascii_case("exe"))
-    {
+}
+
+/// Finds the game executable in a build folder: the `<Executable Name>` listed by the GDK
+/// manifest, or the only .exe in the folder.
+pub fn locate_executable(folder: &Path) -> Result<std::path::PathBuf, String> {
+    if !folder.is_dir() {
+        return Err("Pasta não encontrada.".into());
+    }
+    if let Some(text) = game_config(folder) {
+        for name in attribute_values(&text, "Executable", "Name") {
+            let relative = Path::new(name);
+            let safe = !name.is_empty()
+                && name.len() <= 260
+                && relative.is_relative()
+                && relative
+                    .components()
+                    .all(|c| matches!(c, std::path::Component::Normal(_)));
+            if safe && is_exe(&folder.join(relative)) {
+                return Ok(folder.join(relative));
+            }
+        }
+    }
+    let executables: Vec<std::path::PathBuf> = std::fs::read_dir(folder)
+        .map_err(|e| e.to_string())?
+        .filter_map(|entry| entry.ok().map(|e| e.path()))
+        .filter(|path| is_exe(path))
+        .collect();
+    match executables.as_slice() {
+        [only] => Ok(only.clone()),
+        [] => Err("Nenhum executável nesta pasta. Escolha a pasta onde está o .exe do jogo.".into()),
+        _ => Err("Esta pasta tem mais de um executável e nenhum MicrosoftGame.config indicando qual é o jogo. Escolha o arquivo .exe.".into()),
+    }
+}
+
+/// Display name from the GDK manifest, when it is plain text and not a resource reference.
+fn display_name(folder: &Path) -> Option<String> {
+    let text = game_config(folder)?;
+    attribute_values(&text, "ShellVisuals", "DefaultDisplayName")
+        .into_iter()
+        .map(str::trim)
+        .find(|name| {
+            !name.is_empty()
+                && name.len() <= 64
+                && !name.starts_with("ms-resource:")
+                && !name.chars().any(char::is_control)
+        })
+        .map(String::from)
+}
+
+pub fn entry_from_executable(executable: &str) -> Result<GameEntry, String> {
+    let path = Path::new(executable);
+    if !is_exe(path) {
         return Err("Selecione um arquivo .exe existente.".to_string());
     }
     let profile = default_profile();
     Ok(GameEntry {
         id: new_identifier(),
         name: path
-            .file_stem()
-            .map(|stem| stem.to_string_lossy().to_string())
+            .parent()
+            .and_then(display_name)
+            .or_else(|| {
+                path.file_stem()
+                    .map(|stem| stem.to_string_lossy().to_string())
+            })
             .unwrap_or_else(|| "Jogo".to_string()),
         executable: executable.to_string(),
         working_directory: path
@@ -264,5 +350,35 @@ mod tests {
         assert!(validate_profile(&profile).is_err());
         profile.environment[0].name = "GOOD_NAME".to_string();
         assert!(validate_profile(&profile).is_ok());
+    }
+
+    #[test]
+    fn locates_the_game_in_a_build_folder() {
+        let base = std::env::temp_dir().join(new_identifier());
+        std::fs::create_dir_all(base.join("tools")).unwrap();
+        std::fs::write(base.join("helper.exe"), b"MZ").unwrap();
+        std::fs::write(base.join("game_scarlett_master.exe"), b"MZ").unwrap();
+        assert!(
+            locate_executable(&base).is_err(),
+            "two executables and no manifest"
+        );
+        std::fs::write(
+            base.join("MicrosoftGame.config"),
+            r#"<Game><ExecutableList><Executable OverrideDisplayName="x" Name="..\evil.exe"/><Executable Name="game_scarlett_master.exe" Id="Game"/></ExecutableList><ShellVisuals DefaultDisplayName="Título de teste" /></Game>"#,
+        )
+        .unwrap();
+        let found = locate_executable(&base).unwrap();
+        assert_eq!(found, base.join("game_scarlett_master.exe"));
+        let entry = entry_from_executable(&found.display().to_string()).unwrap();
+        assert_eq!(entry.name, "Título de teste");
+        std::fs::remove_file(base.join("helper.exe")).unwrap();
+        std::fs::remove_file(base.join("MicrosoftGame.config")).unwrap();
+        assert_eq!(
+            locate_executable(&base).unwrap(),
+            base.join("game_scarlett_master.exe"),
+            "single executable"
+        );
+        assert!(locate_executable(&base.join("missing")).is_err());
+        std::fs::remove_dir_all(base).unwrap();
     }
 }

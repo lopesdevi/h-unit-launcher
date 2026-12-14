@@ -1,7 +1,8 @@
 name: Catalog
 
-# Validates the catalog on every change and, when run manually from main, re-checks every
-# origin against the GitHub API, signs the catalog and publishes it to the `catalog` branch.
+# Validates the catalog on every change. Every 6 hours (and when run manually from main) it
+# follows the authors' GitHub releases, re-checks every origin, signs the catalog and publishes
+# it to the `catalog` branch, which installed launchers read to update their layers.
 on:
   pull_request:
     paths: ["catalog/**", "scripts/catalog*.mjs", "scripts/zip-remote.mjs"]
@@ -10,7 +11,11 @@ on:
     paths: ["catalog/**", "scripts/catalog*.mjs", "scripts/zip-remote.mjs"]
   workflow_dispatch:
   schedule:
-    - cron: "17 6 * * *"
+    - cron: "17 */6 * * *"
+
+concurrency:
+  group: catalog-publish
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -39,7 +44,7 @@ jobs:
   publish:
     name: Sign and publish
     needs: validate
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    if: (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: catalog
     permissions:
@@ -49,6 +54,20 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: lts/*
+      # Only releases from each component's authorized repository and asset pattern
+      # (catalog/sources.json) are taken, with GitHub's own SHA-256 digest.
+      - name: Follow the authors' releases
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          if git ls-remote --exit-code --heads origin catalog > /dev/null; then
+            git fetch --depth 1 origin refs/heads/catalog
+            git show FETCH_HEAD:catalog.json > "$RUNNER_TEMP/published.json"
+            node scripts/catalog-sync.mjs --write --against "$RUNNER_TEMP/published.json"
+          else
+            node scripts/catalog-sync.mjs --write
+          fi
+          node scripts/catalog.mjs
       - name: Sign
         env:
           CATALOG_PRIVATE_PEM: ${{ secrets.CATALOG_PRIVATE_PEM }}

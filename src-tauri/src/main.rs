@@ -80,6 +80,12 @@ fn refresh_hardware(state: State<StateManager>) -> HardwareProfile {
     state.refresh_hardware()
 }
 
+/// Executable of the game build inside a folder the user picked.
+#[tauri::command(async)]
+fn locate_game(folder: String) -> Result<String, String> {
+    library::locate_executable(std::path::Path::new(&folder)).map(|p| p.display().to_string())
+}
+
 #[tauri::command]
 fn add_game(state: State<StateManager>, executable: String) -> Result<GameEntry, String> {
     let entry = library::entry_from_executable(&executable)?;
@@ -476,6 +482,7 @@ fn main() {
             adapters::graphics_state,
             adapters::graphics_action,
             refresh_hardware,
+            locate_game,
             add_game,
             save_game,
             remove_game,

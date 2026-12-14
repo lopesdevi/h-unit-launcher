@@ -2,7 +2,7 @@
 // Loaded before app.js; functions run after app.js defines state, h(), icon() and helpers.
 
 const rail_groups = [
-  ["Jogar", ["home", "library"]],
+  ["Jogar", ["home", "setup", "library"]],
   ["Configurar", ["builds", "graphics", "presets", "assistant", "saves"]],
   ["Sistema", ["optimizer", "performance", "diagnostics"]],
 ];

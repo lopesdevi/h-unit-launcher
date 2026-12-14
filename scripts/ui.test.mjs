@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import vm from "node:vm";
 
 class Element {
-  constructor(tag) { this.tag = tag; this.nodeType = 1; this.children = []; }
+  constructor(tag) { this.tag = tag; this.nodeType = 1; this.children = []; this.style = {}; }
   setAttribute(k, v) { this[k] = v; }
   addEventListener(k, v) { this[k] = v; }
   append(...children) { this.children.push(...children); }
@@ -14,13 +14,13 @@ class Element {
 const document = { createElement: (t) => new Element(t), createTextNode: (text) => ({ text }), createElementNS: (_, t) => new Element(t), documentElement: {} };
 const storage = new Map();
 const window = { __TAURI__: { core: {}, event: {}, window: { getCurrentWindow: () => ({}) } }, localStorage: { getItem: (k) => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, v) } };
-const files = ["src/icons.js", "src/i18n.js", "src/studio.js", "src/components.js", "src/graphics.js", "src/shell.js"];
+const files = ["src/icons.js", "src/i18n.js", "src/studio.js", "src/components.js", "src/graphics.js", "src/shell.js", "src/setup.js"];
 const source = files.map((f) => readFileSync(f, "utf8")).join("\n") + "\n" + readFileSync("src/app.js", "utf8").split("start().catch")[0];
 
 function load(language = "pt-BR") {
   storage.set("hunit.language", language);
   const context = vm.createContext({ document, window, queueMicrotask: () => {}, structuredClone });
-  return vm.runInContext(source + "\n;({desk,state,renderers,render_saves,runtime,graphics,tr})", context);
+  return vm.runInContext(source + "\n;({desk,state,renderers,render_saves,runtime,graphics,setup,tr})", context);
 }
 
 const catalog = JSON.parse(readFileSync("catalog/catalog.json"));
@@ -73,7 +73,12 @@ test("graphics settings for a bound game", () => {
   ui.graphics.game = game.id;
   ui.graphics.view = {
     component: "vodka", adapter: "vodka", profile_id: "a", preset: "Balanced", values: { upscaler: "fsr" }, history: [{ created: 1000, preset: "Balanced", values: { upscaler: "fsr" }, writes: [{ file: "C:/x/settings.ini", backup: "1-settings.ini", sha256_after: "a".repeat(64) }] }],
-    parameters: [{ id: "upscaler", label: "Upscaling", options: ["game", "off", "fsr", "dlss", "xess"], range: null, supported: true, untested: false, written_as: ["upscaler"] }, { id: "anti_aliasing", label: "Anti-aliasing", options: ["game"], range: null, supported: false, untested: false, written_as: [] }],
+    groups: [["display", "Imagem e tela"], ["raytracing", "Ray tracing"]],
+    parameters: [
+      { id: "upscaler", group: "display", label: "Upscaling", options: ["game", "off", "fsr", "dlss", "xess"], range: null, supported: true, untested: false, written_as: ["upscaler"] },
+      { id: "rt_sun_shadows", group: "raytracing", label: "Sombras do sol com RT", options: ["game", "low", "medium", "high", "ultra"], range: null, supported: true, untested: true, written_as: ["rt_directional_shadows"] },
+      { id: "anti_aliasing", group: "display", label: "Anti-aliasing", options: ["game"], range: null, supported: false, untested: false, written_as: [] },
+    ],
     title_id: "7952987A", settings_file: "C:/x/settings.ini", current_settings: { upscaler: "fsr" }, data_dir: "C:/x", runtime_save_dirs: ["C:/x/7952987A/saves", "C:/x/7952987A/storage"], existing_saves: ["C:/old/7952987A"], frame_rates: [20, 30, 40, 60],
     recommended_preset: "Balanced", vram_profile: "8 GB", recommended: { upscaler: "fsr", console_profile: "series-s" },
   };
@@ -84,6 +89,34 @@ test("graphics settings for a bound game", () => {
   assert.match(text, /7952987A/);
   assert.match(text, /Restaurar a anterior/);
   assert.match(text, /Defina as pastas do componente antes de importar/);
+  assert.match(text, /Todos os ajustes/);
+  assert.match(text, /Ray tracing/);
+  assert.match(text, /Sombras do sol com RT\s+· não testado pelo projeto/);
+  assert.match(text, /Recomendado: FSR · grava upscaler/);
+  assert.match(text, /Padrão do jogo/);
+});
+
+test("first steps lead from the recommended layer to Play", () => {
+  const ui = setup(load());
+  const first = catalog.components[0];
+  let text = read(ui, "setup");
+  assert.match(text, /Camada recomendada para o seu PC/);
+  assert.ok(text.includes(`Instalar ${first.name}`), "install button for the recommended layer");
+  assert.match(text, /Escolher a pasta do jogo/);
+  assert.match(text, /Conclua os passos acima/);
+  assert.match(text, /Atualizar as camadas sozinho/);
+  assert.match(read(ui, "home"), /Comece em três passos/);
+  ui.runtime.inventory.active = { [first.id]: "1.0" };
+  ui.state.overview.games = [game];
+  ui.setup.view_for = game.id;
+  ui.setup.view = { title_id: "7952987A", preset: "", values: {}, recommended_preset: "Balanced", recommended: { console_profile: "series-s", stream_budget_mb: "0", upscaler: "fsr", upscaler_mode: "quality" }, parameters: [] };
+  text = read(ui, "setup");
+  assert.match(text, /Instalada · versão 1\.0/);
+  assert.match(text, /TitleId 7952987A encontrado/);
+  assert.match(text, /Aplicar e jogar/);
+  assert.match(text, /Series S/);
+  assert.match(text, /Automático/);
+  assert.doesNotMatch(read(ui, "home"), /Comece em três passos/, "teaser leaves once set up");
 });
 
 test("legacy DXVK presets and local builds stay reachable", () => {

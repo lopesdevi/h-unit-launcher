@@ -12,125 +12,255 @@ pub enum Kind {
 
 pub struct Parameter {
     pub id: &'static str,
+    pub group: &'static str,
     pub label: &'static str,
     pub kind: Kind,
 }
 
 const quality: &[&str] = &["low", "medium", "high", "ultra"];
+const switch: &[&str] = &["off", "on"];
 
+/// Interface groups, in display order.
+pub const groups: &[(&str, &str)] = &[
+    ("console", "Console e memória"),
+    ("display", "Imagem e tela"),
+    ("frames", "Quadros e latência"),
+    ("quality", "Qualidade"),
+    ("raytracing", "Ray tracing"),
+    ("effects", "Efeitos"),
+];
+
+macro_rules! parameter {
+    ($id:literal, $group:literal, $label:literal, $kind:expr) => {
+        Parameter {
+            id: $id,
+            group: $group,
+            label: $label,
+            kind: $kind,
+        }
+    };
+}
+
+/// Launcher-neutral parameters. Every choice also accepts "game", which the adapters write
+/// as `default`: the documented value that removes the override and leaves the game's own
+/// setting in charge. Keys used by catalog presets must stay here, or older catalogs fail
+/// validation.
 pub const parameters: &[Parameter] = &[
-    Parameter {
-        id: "console_profile",
-        label: "Perfil de memória",
-        kind: Kind::Choice(&["series-s", "series-x"]),
-    },
-    Parameter {
-        id: "resolution",
-        label: "Resolução",
-        kind: Kind::Choice(&["native", "1280x720", "1920x1080", "2560x1440", "3840x2160"]),
-    },
-    Parameter {
-        id: "render_scale",
-        label: "Escala de renderização (%)",
-        kind: Kind::Range(50, 100),
-    },
-    Parameter {
-        id: "upscaler",
-        label: "Upscaling",
-        kind: Kind::Choice(&["game", "off", "fsr", "dlss", "xess"]),
-    },
-    Parameter {
-        id: "upscaler_mode",
-        label: "Modo do upscaling",
-        kind: Kind::Choice(&[
+    parameter!(
+        "console_profile",
+        "console",
+        "Perfil de console",
+        Kind::Choice(&["series-s", "series-x"])
+    ),
+    parameter!(
+        "stream_budget_mb",
+        "console",
+        "Orçamento de streaming (MB, 0 = automático)",
+        Kind::Range(0, 32768)
+    ),
+    parameter!(
+        "resolution",
+        "display",
+        "Resolução",
+        Kind::Choice(&[
+            "native",
+            "1280x720",
+            "1920x1080",
+            "2560x1440",
+            "3440x1440",
+            "3840x2160"
+        ])
+    ),
+    parameter!(
+        "window_mode",
+        "display",
+        "Modo de janela",
+        Kind::Choice(&["borderless", "windowed"])
+    ),
+    parameter!("hdr", "display", "HDR", Kind::Choice(switch)),
+    parameter!(
+        "upscaler",
+        "display",
+        "Upscaling",
+        Kind::Choice(&["off", "fsr", "dlss", "xess"])
+    ),
+    parameter!(
+        "upscaler_mode",
+        "display",
+        "Modo do upscaling",
+        Kind::Choice(&[
             "native",
             "ultra_quality",
             "quality",
             "balanced",
             "performance",
             "ultra_performance",
-        ]),
-    },
-    Parameter {
-        id: "frame_generation",
-        label: "Frame Generation",
-        kind: Kind::Choice(&["off", "fsr", "dlss"]),
-    },
-    Parameter {
-        id: "frame_generation_factor",
-        label: "Multiplicador de quadros",
-        kind: Kind::Choice(&["2x", "3x", "4x"]),
-    },
-    Parameter {
-        id: "frame_rate",
-        label: "Limite de FPS (0 = sem limite)",
-        kind: Kind::Range(0, 360),
-    },
-    Parameter {
-        id: "vsync",
-        label: "Sincronização vertical",
-        kind: Kind::Choice(&["game", "on", "off"]),
-    },
-    Parameter {
-        id: "reflex",
-        label: "NVIDIA Reflex",
-        kind: Kind::Choice(&["off", "on"]),
-    },
-    Parameter {
-        id: "ray_tracing",
-        label: "Ray tracing",
-        kind: Kind::Choice(&["game", "off", "on"]),
-    },
-    Parameter {
-        id: "texture_quality",
-        label: "Texturas",
-        kind: Kind::Choice(quality),
-    },
-    Parameter {
-        id: "shadow_quality",
-        label: "Sombras",
-        kind: Kind::Choice(quality),
-    },
-    Parameter {
-        id: "lighting_quality",
-        label: "Iluminação",
-        kind: Kind::Choice(quality),
-    },
-    Parameter {
-        id: "reflection_quality",
-        label: "Reflexos",
-        kind: Kind::Choice(quality),
-    },
-    Parameter {
-        id: "ambient_occlusion",
-        label: "Oclusão de ambiente",
-        kind: Kind::Choice(&["off", "low", "high"]),
-    },
-    Parameter {
-        id: "draw_distance",
-        label: "Distância de renderização",
-        kind: Kind::Choice(quality),
-    },
-    Parameter {
-        id: "object_density",
-        label: "Densidade de objetos",
-        kind: Kind::Choice(quality),
-    },
-    Parameter {
-        id: "anti_aliasing",
-        label: "Anti-aliasing",
-        kind: Kind::Choice(&["game", "off", "fxaa", "taa"]),
-    },
-    Parameter {
-        id: "shader_cache",
-        label: "Cache de shaders",
-        kind: Kind::Choice(&["on", "off"]),
-    },
-    Parameter {
-        id: "stream_budget_mb",
-        label: "Orçamento de streaming (MB, 0 = automático)",
-        kind: Kind::Range(0, 32768),
-    },
+        ])
+    ),
+    parameter!(
+        "sharpening",
+        "display",
+        "Nitidez do upscaling",
+        Kind::Choice(&["off", "0.2", "0.4", "0.6", "0.8", "1"])
+    ),
+    parameter!(
+        "frame_rate",
+        "frames",
+        "Limite de FPS (0 = o maior aceito)",
+        Kind::Range(0, 360)
+    ),
+    parameter!(
+        "frame_generation",
+        "frames",
+        "Frame Generation",
+        Kind::Choice(&["off", "fsr", "dlss", "xess"])
+    ),
+    parameter!(
+        "frame_generation_factor",
+        "frames",
+        "Multiplicador de quadros",
+        Kind::Choice(&["2x", "3x", "4x", "5x", "6x"])
+    ),
+    parameter!(
+        "reflex",
+        "frames",
+        "NVIDIA Reflex",
+        Kind::Choice(&["off", "on", "boost"])
+    ),
+    parameter!(
+        "amd_anti_lag",
+        "frames",
+        "AMD Anti-Lag",
+        Kind::Choice(switch)
+    ),
+    parameter!(
+        "texture_quality",
+        "quality",
+        "Texturas",
+        Kind::Choice(quality)
+    ),
+    parameter!(
+        "texture_streaming_quality",
+        "quality",
+        "Streaming de texturas",
+        Kind::Choice(quality)
+    ),
+    parameter!(
+        "draw_distance",
+        "quality",
+        "Distância de renderização",
+        Kind::Choice(quality)
+    ),
+    parameter!(
+        "object_density",
+        "quality",
+        "Densidade de pessoas e trânsito",
+        Kind::Choice(quality)
+    ),
+    parameter!(
+        "shadow_quality",
+        "quality",
+        "Sombras do sol",
+        Kind::Choice(quality)
+    ),
+    parameter!(
+        "local_shadow_quality",
+        "quality",
+        "Sombras de luzes locais",
+        Kind::Choice(quality)
+    ),
+    parameter!(
+        "soft_shadows",
+        "quality",
+        "Sombras suaves",
+        Kind::Choice(quality)
+    ),
+    parameter!(
+        "lighting_quality",
+        "quality",
+        "Iluminação",
+        Kind::Choice(quality)
+    ),
+    parameter!(
+        "global_illumination_quality",
+        "quality",
+        "Iluminação global",
+        Kind::Choice(quality)
+    ),
+    parameter!(
+        "reflection_quality",
+        "quality",
+        "Reflexos",
+        Kind::Choice(quality)
+    ),
+    parameter!(
+        "volumetrics_quality",
+        "quality",
+        "Efeitos volumétricos",
+        Kind::Choice(quality)
+    ),
+    parameter!("water_quality", "quality", "Água", Kind::Choice(quality)),
+    parameter!(
+        "particle_quality",
+        "quality",
+        "Partículas",
+        Kind::Choice(quality)
+    ),
+    parameter!("tree_quality", "quality", "Árvores", Kind::Choice(quality)),
+    parameter!(
+        "tessellation",
+        "quality",
+        "Tesselação",
+        Kind::Choice(quality)
+    ),
+    parameter!(
+        "rt_sun_shadows",
+        "raytracing",
+        "Sombras do sol com RT",
+        Kind::Choice(quality)
+    ),
+    parameter!(
+        "rt_local_shadows",
+        "raytracing",
+        "Sombras de luzes locais com RT",
+        Kind::Choice(quality)
+    ),
+    parameter!(
+        "rt_dynamic_shadows",
+        "raytracing",
+        "Sombras dinâmicas com RT",
+        Kind::Choice(switch)
+    ),
+    parameter!(
+        "rt_distant_light_shadows",
+        "raytracing",
+        "Sombras de luzes distantes com RT",
+        Kind::Choice(switch)
+    ),
+    parameter!(
+        "rt_bvh_quality",
+        "raytracing",
+        "Qualidade da estrutura de RT (BVH)",
+        Kind::Choice(quality)
+    ),
+    parameter!(
+        "ray_reconstruction",
+        "raytracing",
+        "Ray Reconstruction (DLSS)",
+        Kind::Choice(switch)
+    ),
+    parameter!(
+        "motion_blur",
+        "effects",
+        "Desfoque de movimento",
+        Kind::Choice(switch)
+    ),
+    parameter!(
+        "depth_of_field",
+        "effects",
+        "Profundidade de campo",
+        Kind::Choice(switch)
+    ),
 ];
 
 pub fn parameter(id: &str) -> Option<&'static Parameter> {
@@ -139,7 +269,7 @@ pub fn parameter(id: &str) -> Option<&'static Parameter> {
 
 pub fn value_ok(id: &str, value: &str) -> bool {
     match parameter(id).map(|p| &p.kind) {
-        Some(Kind::Choice(options)) => options.contains(&value),
+        Some(Kind::Choice(options)) => value == "game" || options.contains(&value),
         Some(Kind::Range(low, high)) => {
             let canonical = value == "0"
                 || (!value.starts_with('0')
@@ -261,9 +391,19 @@ mod tests {
         assert!(value_ok("frame_rate", "144"));
         assert!(!value_ok("frame_rate", "1000"));
         assert!(!value_ok("frame_rate", "060"));
-        assert!(value_ok("render_scale", "75"));
-        assert!(!value_ok("render_scale", "0"));
+        assert!(value_ok("stream_budget_mb", "1500"));
+        assert!(!value_ok("stream_budget_mb", "40000"));
         assert!(!value_ok("unknown", "1"));
+        assert!(
+            value_ok("hdr", "game"),
+            "every choice accepts the game default"
+        );
+        assert!(!value_ok("frame_rate", "game"), "ranges do not");
+        assert!(value_ok("sharpening", "0.4"));
+        assert!(!value_ok("sharpening", "0.3"));
+        for p in parameters {
+            assert!(groups.iter().any(|(id, _)| *id == p.group), "{}", p.id);
+        }
     }
 
     #[test]
