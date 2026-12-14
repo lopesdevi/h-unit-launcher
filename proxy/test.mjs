@@ -66,6 +66,8 @@ const analyze = (token, device) => call("/v1/analyze", { body: JSON.stringify({ 
 
 test("rejects missing or forged credentials", async () => {
   assert.equal((await call("/v1/analyze", { body: JSON.stringify(sample_hardware) })).status, 401);
+  assert.equal((await call("/v1/analyze", { body: "{}" })).status, 401, "empty body without a token");
+  assert.equal((await call("/v1/analyze", { body: "{}", auth: "not-a-token" })).status, 401, "malformed token");
   assert.equal((await call("/v1/analyze", { body: JSON.stringify(sample_hardware), auth: `${"a".repeat(32)}.${Math.floor(Date.now() / 1000)}.${"0".repeat(64)}` })).status, 401);
 });
 

@@ -178,6 +178,11 @@ async function authenticate(env, header, device) {
   return null;
 }
 
+function credential_shape(env, header) {
+  if (env.TOKEN_SECRET && /^Bearer [0-9a-f]{32}\.\d{10}\.[0-9a-f]{64}$/.test(header ?? "")) return true;
+  return Boolean(env.CLIENT_HASHES && /^Bearer [A-Za-z0-9_-]{32,128}$/.test(header ?? ""));
+}
+
 async function read_json(request) {
   if (!(request.headers.get("content-type") ?? "").toLowerCase().startsWith("application/json")) return { error: json_response({ error: "unsupported_media_type" }, 415) };
   if (!request.body) return { error: json_response({ error: "invalid_json" }, 400) };
@@ -257,12 +262,16 @@ async function handle(request, env, context) {
     return json_response({ token: await issue_token(env, parsed.data.device), expires_in_days: token_days });
   }
 
+  // Reject a missing or malformed credential before reading the body; the MAC itself can only
+  // be checked once the device ID is parsed.
+  const credential = request.headers.get("authorization");
+  if (!credential_shape(env, credential)) return json_response({ error: "unauthorized" }, 401);
   const { body, error } = await read_json(request);
   if (error) return error;
   const parsed = hardware_schema.safeParse(body);
   if (!parsed.success) return json_response({ error: "invalid_hardware_description" }, 400);
   const { device, ...hardware } = parsed.data;
-  const user = await authenticate(env, request.headers.get("authorization"), device);
+  const user = await authenticate(env, credential, device);
   if (!user) return json_response({ error: "unauthorized" }, 401);
   if (new Set(hardware.presets).size !== hardware.presets.length || new Set(hardware.components.map((item) => item.id)).size !== hardware.components.length) return json_response({ error: "invalid_hardware_description" }, 400);
 
