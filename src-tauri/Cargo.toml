@@ -1,6 +1,6 @@
 [package]
 name = "h-unit-launcher"
-version = "0.5.0"
+version = "0.5.1"
 description = "Game launcher and optimizer for Windows"
 license = "MIT"
 repository = "https://github.com/lopesdevi/h-unit-launcher"

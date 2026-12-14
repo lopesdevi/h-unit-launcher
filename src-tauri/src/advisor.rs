@@ -791,6 +791,36 @@ mod tests {
         std::fs::remove_dir_all(base).unwrap();
     }
 
+    /// One paid call against the deployed Worker. Needs HUNIT_PROXY_URL (https) and
+    /// HUNIT_QA_DEVICE, so this PC's own single analysis is never spent. The second pass is a
+    /// fresh install of the same device and must come back from the Worker's device record.
+    #[test]
+    #[ignore = "calls the deployed Worker and the paid model"]
+    fn live_worker() {
+        assert!(proxy_url()
+            .expect("HUNIT_PROXY_URL")
+            .starts_with("https://"));
+        assert!(
+            std::env::var("HUNIT_QA_DEVICE").is_ok_and(|v| !v.is_empty()),
+            "set HUNIT_QA_DEVICE so the real device ID is not used"
+        );
+        let hw = hardware::probe();
+        let mut results = Vec::new();
+        for _ in 0..2 {
+            let base = std::env::temp_dir().join(crate::library::new_identifier());
+            std::fs::create_dir(&base).unwrap();
+            let result = tauri::async_runtime::block_on(analyze_with_proxy(&hw, &ranking(), &base));
+            std::fs::remove_dir_all(base).unwrap();
+            let result = result.unwrap();
+            assert_eq!(result.source, "ai");
+            results.push(result);
+        }
+        assert!(!results[0].reused, "first pass must be a new analysis");
+        assert!(results[1].reused, "reinstall must get the stored analysis");
+        assert_eq!(results[0].preset, results[1].preset);
+        println!("{:#?}", results[0]);
+    }
+
     #[test]
     fn local_analysis_stays_inside_schema() {
         let hw = hardware::probe();

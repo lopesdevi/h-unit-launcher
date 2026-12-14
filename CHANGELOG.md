@@ -1,5 +1,11 @@
 # H-Unit Launcher
 
+## 0.5.1 • 14/12/2026
+
+- Análise por IA ligada: o launcher consulta o proxy no Cloudflare (Claude Haiku 5.5) uma única vez por PC e guarda a resposta. Sem internet ou sem o proxy, continua valendo a recomendação local.
+- O proxy recusa credenciais ausentes ou malformadas antes de ler o pedido.
+- Catálogo remoto assinado (versão 4) publicado e anexado ao release.
+
 ## 0.5.0 • 14/12/2026
 
 - Novo visual: tema escuro tático com bordas de 1 px, sem gradientes, fonte monoespaçada para dados técnicos e ícones Lucide em toda a interface.
@@ -37,5 +43,3 @@
 - Análise com consentimento, cotas no proxy e fallback local.
 - Exportação técnica JSON, confirmação de D3D12, pressão de memória e perfis do otimizador.
 - Workflows para catálogo, Worker, testes e rascunho de release.
-
-Consulte [validação e limitações](docs/VALIDACAO.md) antes de distribuir.
