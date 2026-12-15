@@ -347,3 +347,47 @@ details ul { margin: 6px 0 0; padding-left: 18px; color: var(--dim); }
 
 .reduce-motion *, .reduce-motion *::before, .reduce-motion *::after { transition: none !important; animation: none !important; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* Console: runtime output and exit analysis (src/console.js) */
+.console-session { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.console-session .spacer { flex: 1; }
+.console-session select { max-width: 360px; }
+.badge.live { border-color: var(--ok); color: var(--ok); }
+.console-toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 0 12px; border-bottom: 1px solid var(--line); }
+.console-toolbar .tabs { border-bottom: 0; }
+.console-toolbar input[type="search"] { width: 220px; }
+.console-count { margin-left: auto; font: 11px/1 var(--mono); }
+.console-log { height: clamp(260px, 52vh, 760px); overflow: auto; padding: 6px 0; background: var(--bg); font: 12px/1.55 var(--mono); }
+.console-line { display: grid; grid-template-columns: 92px 82px minmax(0, 1fr); gap: 10px; padding: 0 12px; }
+.console-line:hover { background: var(--panel-2); }
+.console-time { color: var(--faint); }
+.console-tag { overflow: hidden; color: var(--dim); text-overflow: ellipsis; white-space: nowrap; }
+.console-text { color: var(--soft); white-space: pre-wrap; overflow-wrap: anywhere; }
+.console-line.lv-error .console-text { color: var(--bad); }
+.console-line.lv-warn .console-text { color: var(--warn); }
+.console-line.lv-debug .console-text, .console-line.lv-trace .console-text { color: var(--dim); }
+.console-line.src-launcher .console-tag, .console-line.src-analysis .console-tag { color: var(--accent-hi); }
+.console-line.src-analysis .console-text { color: var(--text); }
+.console-line.src-crash { background: rgba(248, 81, 73, 0.07); }
+.console-empty { padding: 18px 12px; color: var(--dim); font-family: var(--font); }
+.findings { display: flex; flex-direction: column; gap: 12px; }
+.finding { padding: 12px 14px; border: 1px solid var(--line); border-left: 3px solid var(--info); border-radius: var(--radius); background: var(--panel-2); }
+.finding.error { border-left-color: var(--bad); }
+.finding.warn { border-left-color: var(--warn); }
+.finding-head { display: flex; align-items: center; gap: 8px; }
+.finding-head .icon { flex: none; width: 16px; height: 16px; color: var(--info); }
+.finding.error .finding-head .icon { color: var(--bad); }
+.finding.warn .finding-head .icon { color: var(--warn); }
+.finding-cause { margin: 6px 0 0; color: var(--soft); }
+.finding-label { margin-top: 10px; color: var(--dim); font: 600 11px/1 var(--font); letter-spacing: 0.04em; text-transform: uppercase; }
+.finding-fixes { margin: 6px 0 0; padding-left: 18px; }
+.finding-fixes li + li { margin-top: 3px; }
+.finding-evidence { margin: 6px 0 0; padding: 8px 10px; overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--bg); color: var(--soft); font: 11.5px/1.45 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.finding-source { margin-top: 10px; color: var(--faint); font-size: 11px; }
+.hidden { display: none !important; }
+.visually-hidden { position: fixed; top: 0; left: -9999px; opacity: 0; }
+@media (max-width: 900px) {
+  .console-line { grid-template-columns: 78px minmax(0, 1fr); }
+  .console-tag { display: none; }
+  .console-toolbar input[type="search"] { width: 100%; }
+}

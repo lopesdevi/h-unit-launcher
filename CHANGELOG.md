@@ -1,5 +1,11 @@
 # H-Unit Launcher
 
+## 0.6.2 • 14/12/2026
+
+- Console: a saída completa da camada aparece no launcher em tempo real, com filtro de erros e avisos, busca e um arquivo de log por sessão (as 30 últimas ficam guardadas). A camada não abre mais uma janela de console própria.
+- Análise do fechamento: o código de saída, o crashes.log da camada e as linhas do log são comparados com os casos documentados pelo LarpCity e pelo Clancy, e o launcher mostra o que aconteceu, a causa, como corrigir e as linhas que levaram a isso. Nos casos de arquivo faltando, a pasta do jogo é conferida na hora.
+- Copiar relatório: o log da sessão com a análise, pronto para colar, sem o nome do usuário do Windows.
+
 ## 0.6.1 • 14/12/2026
 
 - Nova camada: Clancy (ka1qux/clancy-larp), baseado no larp-amd. O launcher instala, verifica, atualiza e inicia o Clancy com as variáveis CLANCY_* e grava os ajustes documentados no settings.ini dele, incluindo DLSS Ray Reconstruction, densidade de pessoas e trânsito e o MVFG até 6x.

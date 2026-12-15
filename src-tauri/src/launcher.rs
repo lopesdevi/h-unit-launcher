@@ -1,14 +1,19 @@
+use crate::console::ConsoleManager;
+use crate::crash::{self, Finding};
 use crate::diagnostics::{self, ExitDiagnosis};
+use crate::hardware::GpuVendor;
 use crate::library::{split_arguments, unix_time, GameEntry, Profile, SessionRecord};
 use crate::monitor::MonitorManager;
 use crate::process::run_hidden;
 use crate::saves;
 use crate::state::{RunningGame, StateManager};
 use serde::Serialize;
+use std::io::{Read, Seek, SeekFrom};
 use std::os::windows::process::CommandExt;
-use std::path::Path;
-use std::process::{Child, Command};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
 use std::thread;
+use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager};
 use winreg::enums::HKEY_CURRENT_USER;
 use winreg::RegKey;
@@ -19,6 +24,8 @@ const compatibility_layers_key: &str =
 const fullscreen_flag: &str = "DISABLEDXMAXIMIZEDWINDOWEDMODE";
 const high_dpi_flag: &str = "HIGHDPIAWARE";
 const session_history_limit: usize = 20;
+/// Windows `CREATE_NO_WINDOW`: the runtime's output goes to the launcher's console instead.
+const no_window: u32 = 0x0800_0000;
 
 #[derive(Serialize, Clone)]
 pub struct ExitReport {
@@ -27,6 +34,59 @@ pub struct ExitReport {
     pub diagnosis: ExitDiagnosis,
     pub session: SessionRecord,
     pub backup_note: Option<String>,
+    /// Causes and fixes found in the runtime's output and crash report.
+    pub findings: Vec<Finding>,
+    /// Name of the session log in `logs\`.
+    pub log: String,
+}
+
+/// What ran, for the analysis at the end of the session.
+struct Target {
+    executable: String,
+    adapter: Option<&'static str>,
+    crash_log: Option<PathBuf>,
+    log: String,
+}
+
+/// The end of `crashes.log` when the runtime wrote it during this session.
+fn crash_report(path: &Path, started_at: u64) -> Option<String> {
+    let mut file = std::fs::File::open(path).ok()?;
+    let meta = file.metadata().ok()?;
+    let modified = meta
+        .modified()
+        .ok()?
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()?
+        .as_secs();
+    if modified + 2 < started_at {
+        return None;
+    }
+    file.seek(SeekFrom::Start(meta.len().saturating_sub(16 << 10)))
+        .ok()?;
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes).ok()?;
+    let text = String::from_utf8_lossy(&bytes);
+    let lines: Vec<&str> = text.lines().collect();
+    let tail = &lines[lines.len().saturating_sub(60)..];
+    let report = tail.join("\n");
+    (!report.trim().is_empty()).then_some(report)
+}
+
+fn vendor_name(vendor: GpuVendor) -> &'static str {
+    match vendor {
+        GpuVendor::Nvidia => "nvidia",
+        GpuVendor::Amd => "amd",
+        GpuVendor::Intel => "intel",
+        GpuVendor::Other => "other",
+    }
+}
+
+fn quoted(argument: &str) -> String {
+    if argument.contains(' ') {
+        format!("\"{argument}\"")
+    } else {
+        argument.to_string()
+    }
 }
 
 fn apply_gpu_preference(executable: &str, preference: &str) -> Result<(), String> {
@@ -102,7 +162,13 @@ fn spawn(
             command
         }
     };
-    command.creation_flags(priority_flag(&profile.priority));
+    // Output goes to the launcher's console; a runtime gets no console window of its own.
+    command
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let window = if plan.is_some() { no_window } else { 0 };
+    command.creation_flags(priority_flag(&profile.priority) | window);
     // Profile variables come last so a user override wins over the runtime defaults.
     for variable in &profile.environment {
         command.env(&variable.name, &variable.value);
@@ -128,7 +194,7 @@ fn finish_session(
     exit_code: i64,
     capture: Result<Option<crate::frames::Capture>, String>,
     config_id: Option<String>,
-    target: &str,
+    target: &Target,
 ) {
     let state = app.state::<StateManager>();
     let stats = app.state::<MonitorManager>().end_session();
@@ -177,11 +243,39 @@ fn finish_session(
     });
     state.set_running(None);
 
-    let diagnosis = if state.take_stop_request() {
+    let stopped = state.take_stop_request();
+    let diagnosis = if stopped {
         diagnostics::forced_stop(exit_code)
     } else {
-        diagnostics::explain_exit(exit_code, Path::new(target), started_at)
+        diagnostics::explain_exit(exit_code, Path::new(&target.executable), started_at)
     };
+
+    // The pipes close with the process; give the readers a moment to hand in the last lines.
+    let console = app.state::<ConsoleManager>();
+    console.wait_readers(Duration::from_secs(3));
+    let report = target
+        .crash_log
+        .as_deref()
+        .and_then(|path| crash_report(path, started_at));
+    let findings = if stopped {
+        Vec::new()
+    } else {
+        let lines = console.runtime_lines();
+        let vendor = state
+            .hardware()
+            .primary_gpu
+            .map(|gpu| vendor_name(gpu.vendor));
+        crash::analyze(&crash::Context {
+            code: exit_code,
+            adapter: target.adapter,
+            lines: &lines,
+            crash_report: report.as_deref(),
+            game_folder: Path::new(&entry.executable).parent(),
+            vendor,
+        })
+    };
+    console.finish(exit_code, &diagnosis.title, findings.clone(), report);
+
     let _ = app.emit(
         "game_exited",
         ExitReport {
@@ -190,6 +284,8 @@ fn finish_session(
             diagnosis,
             session,
             backup_note,
+            findings,
+            log: target.log.clone(),
         },
     );
 }
@@ -218,12 +314,12 @@ pub fn launch(app: &AppHandle, entry_id: &str) -> Result<RunningGame, String> {
     } else {
         None
     };
-    let target = plan
+    let executable = plan
         .as_ref()
         .map(|p| p.program.display().to_string())
         .unwrap_or_else(|| entry.executable.clone());
-    apply_gpu_preference(&target, &profile.gpu_preference)?;
-    apply_compatibility_flags(&target, &profile)?;
+    apply_gpu_preference(&executable, &profile.gpu_preference)?;
+    apply_compatibility_flags(&executable, &profile)?;
 
     state.take_stop_request();
     let config_id = match &plan {
@@ -233,11 +329,64 @@ pub fn launch(app: &AppHandle, entry_id: &str) -> Result<RunningGame, String> {
             .and_then(|p| p.file_stem())
             .map(|v| v.to_string_lossy().into_owned()),
     };
-    let mut child = spawn(&entry, &profile, config, plan.as_ref())?;
+
+    let started_at = unix_time();
+    let console = app.state::<ConsoleManager>().inner().clone();
+    let log = console.begin(
+        state.base_directory(),
+        &entry.id,
+        &entry.name,
+        plan.as_ref().map(|p| p.label.clone()),
+        started_at,
+    );
+    match &plan {
+        Some(plan) => {
+            console.push(
+                "launcher",
+                &format!(
+                    "Comando: {} {}",
+                    quoted(&plan.program.display().to_string()),
+                    plan.args
+                        .iter()
+                        .map(|a| quoted(a))
+                        .collect::<Vec<_>>()
+                        .join(" ")
+                ),
+            );
+            console.push("launcher", &format!("Pasta: {}", plan.cwd.display()));
+            for (name, value) in &plan.env {
+                console.push("launcher", &format!("Variável: {name}={value}"));
+            }
+        }
+        None => console.push("launcher", &format!("Executável: {}", entry.executable)),
+    }
+    // Profile variables are the user's own: only their names are shown.
+    for variable in &profile.environment {
+        console.push(
+            "launcher",
+            &format!("Variável do perfil: {}", variable.name),
+        );
+    }
+    let mut child = match spawn(&entry, &profile, config, plan.as_ref()) {
+        Ok(child) => child,
+        Err(error) => {
+            console.push("launcher", &error);
+            console.finish(-1, "Não iniciou", Vec::new(), None);
+            return Err(error);
+        }
+    };
+    console.capture(&mut child);
+    console.stream(app.clone());
+    let target = Target {
+        executable,
+        adapter: plan.as_ref().map(|p| p.adapter),
+        crash_log: plan.as_ref().and_then(|p| p.crash_log.clone()),
+        log,
+    };
     let running = RunningGame {
         entry_id: entry.id.clone(),
         process_id: child.id(),
-        started_at: unix_time(),
+        started_at,
     };
     state.set_running(Some(running.clone()));
     app.state::<MonitorManager>()
@@ -246,7 +395,6 @@ pub fn launch(app: &AppHandle, entry_id: &str) -> Result<RunningGame, String> {
 
     let capture = crate::frames::start(&state, app.clone(), running.process_id);
     let thread_app = app.clone();
-    let started_at = running.started_at;
     thread::spawn(move || {
         let exit_code = child
             .wait()

@@ -8,19 +8,22 @@ class Element {
   setAttribute(k, v) { this[k] = v; }
   addEventListener(k, v) { this[k] = v; }
   append(...children) { this.children.push(...children); }
+  replaceChildren(...children) { this.children = children; }
+  querySelector() { return null; }
   get firstChild() { return this.children[0]; }
-  get text() { return this.children.map((c) => c.text ?? "").join(" "); }
+  get text() { return [this.textContent ?? "", ...this.children.map((c) => c.text ?? "")].join(" "); }
 }
-const document = { createElement: (t) => new Element(t), createTextNode: (text) => ({ text }), createElementNS: (_, t) => new Element(t), documentElement: {} };
+const document = { createElement: (t) => new Element(t), createTextNode: (text) => ({ text }), createElementNS: (_, t) => new Element(t), getElementById: () => null, documentElement: {} };
 const storage = new Map();
-const window = { __TAURI__: { core: {}, event: {}, window: { getCurrentWindow: () => ({}) } }, localStorage: { getItem: (k) => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, v) } };
-const files = ["src/icons.js", "src/i18n.js", "src/studio.js", "src/components.js", "src/graphics.js", "src/shell.js", "src/setup.js"];
+const empty_console = { session: null, lines: [], total: 0, findings: [], crash_report: null, live: false };
+const window = { __TAURI__: { core: { invoke: async (command) => ({ console_snapshot: empty_console, console_history: [] })[command] }, event: {}, window: { getCurrentWindow: () => ({}) } }, localStorage: { getItem: (k) => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, v) } };
+const files = ["src/icons.js", "src/i18n.js", "src/studio.js", "src/components.js", "src/graphics.js", "src/shell.js", "src/setup.js", "src/console.js"];
 const source = files.map((f) => readFileSync(f, "utf8")).join("\n") + "\n" + readFileSync("src/app.js", "utf8").split("start().catch")[0];
 
 function load(language = "pt-BR") {
   storage.set("hunit.language", language);
-  const context = vm.createContext({ document, window, queueMicrotask: () => {}, structuredClone });
-  return vm.runInContext(source + "\n;({desk,state,renderers,render_saves,runtime,graphics,setup,tr})", context);
+  const context = vm.createContext({ document, window, queueMicrotask: () => {}, structuredClone, requestAnimationFrame: () => 0 });
+  return vm.runInContext(source + "\n;({desk,state,renderers,render_saves,runtime,graphics,setup,tr,console_state})", context);
 }
 
 const catalog = JSON.parse(readFileSync("catalog/catalog.json"));
@@ -143,4 +146,38 @@ test("english interface translates navigation and keeps untranslated text", () =
   assert.equal(ui.tr("Texto sem tradução"), "Texto sem tradução");
   assert.match(read(ui, "builds"), /Builds and components/);
   assert.match(read(ui, "assistant"), /AI analysis/);
+});
+
+test("console shows the session, the analysis and the log", () => {
+  const ui = setup(load());
+  const lines = [
+    { seq: 0, at_ms: 0, source: "launcher", level: "info", text: "H-Unit Launcher 0.6.2 · Local · Clancy 1.8.6" },
+    { seq: 1, at_ms: 1500, source: "stderr", level: "error", text: "ERROR clancy::gpu: device lost" },
+    { seq: 2, at_ms: 1600, source: "stdout", level: "info", text: "INFO clancy: ready" },
+  ];
+  ui.console_state.snapshot = {
+    session: { log: "1797232415-abc.log", game_name: "Local", runtime: "Clancy 1.8.6", started_at: 1797232415, running: false, exit_code: -2147483645, exit_title: "Verificação interna do jogo (0x80000003)" },
+    lines, total: 3, crash_report: null, live: false,
+    findings: [{ id: "stream-deadlock", severity: "error", title: "Streaming travado por falta de orçamento (+0x2279daa)", cause: "O orçamento ficou abaixo do que o jogo espera.", fixes: ["Deixe o orçamento de streaming automático (0)."], evidence: ["clancy: unhandled exception 0x80000003 at clancy-image-b99f876b74d4a77f.dll+0x2279daa"], source: "Clancy · README" }],
+  };
+  ui.console_state.lines = lines;
+  ui.console_state.history = [{ name: "1797000000-abc.log", started_at: 1797000000, title: "Local", bytes: 100 }];
+  const text = read(ui, "console");
+  assert.match(text, /Streaming travado/);
+  assert.match(text, /Como corrigir/);
+  assert.match(text, /0x80000003/);
+  assert.match(text, /device lost/);
+  assert.match(text, /clancy: ready/);
+  ui.console_state.filter = "problems";
+  const problems = read(ui, "console");
+  assert.match(problems, /device lost/);
+  assert.doesNotMatch(problems, /clancy: ready/);
+  ui.console_state.filter = "all";
+  ui.console_state.query = "READY";
+  assert.doesNotMatch(read(ui, "console"), /device lost/);
+  const english = setup(load("en"));
+  english.console_state.snapshot = ui.console_state.snapshot;
+  english.console_state.lines = lines;
+  english.console_state.history = [];
+  assert.match(read(english, "console"), /How to fix/);
 });

@@ -4,7 +4,7 @@
 const rail_groups = [
   ["Jogar", ["home", "setup", "library"]],
   ["Configurar", ["builds", "graphics", "presets", "assistant", "saves"]],
-  ["Sistema", ["optimizer", "performance", "diagnostics"]],
+  ["Sistema", ["optimizer", "performance", "diagnostics", "console"]],
 ];
 
 function rail_item(id, title) {

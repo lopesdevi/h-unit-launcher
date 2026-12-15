@@ -665,6 +665,18 @@ pub fn explain_exit(code: i64, executable: &Path, started_at: u64) -> ExitDiagno
             "Faltou RAM ou VRAM.",
             &["Reduza texturas e resolução.", "Feche outros programas."],
         ),
+        0x8000_0003 => (
+            true,
+            "Verificação interna do jogo (0x80000003)",
+            "O jogo parou num ponto de verificação próprio. O endereço no relatório de falha da camada indica a causa.",
+            &["Abra o Console: a análise compara o endereço com os casos documentados."],
+        ),
+        0xCFFF_FFFF => (
+            true,
+            "Encerrado por travamento (0xCFFFFFFF)",
+            "O Windows fechou o processo depois que ele parou de responder.",
+            &["Abra o Console para ver as últimas linhas antes do travamento."],
+        ),
         1 => (
             true,
             "Encerrado com erro (código 1)",

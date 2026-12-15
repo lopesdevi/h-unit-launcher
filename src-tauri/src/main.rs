@@ -6,7 +6,9 @@ mod advisor;
 mod archive;
 mod catalog;
 mod components;
+mod console;
 mod covers;
+mod crash;
 mod device;
 mod diagnostics;
 mod frames;
@@ -465,6 +467,7 @@ fn main() {
             let primary_gpu = state.hardware().primary_gpu;
             app.manage(state);
             app.manage(MonitorManager::new());
+            app.manage(console::ConsoleManager::new());
             monitor::start(app.handle().clone(), primary_gpu);
             Ok(())
         })
@@ -480,6 +483,11 @@ fn main() {
             components::component_verify,
             components::open_component_link,
             adapters::graphics_state,
+            console::console_snapshot,
+            console::console_history,
+            console::console_load,
+            console::console_report,
+            console::console_reveal,
             adapters::graphics_action,
             refresh_hardware,
             locate_game,

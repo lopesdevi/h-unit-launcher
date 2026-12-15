@@ -8,7 +8,7 @@ const names = [
   "memory-stick", "monitor", "message-square", "code", "download", "refresh-cw", "check", "triangle-alert", "image",
   "info", "hash", "thermometer", "clock", "trash-2", "rotate-ccw", "external-link", "x", "minus", "copy",
   "circle-check", "circle-x", "circle-alert", "circle-arrow-up", "power", "panel-right", "gamepad-2", "fingerprint",
-  "history", "lock", "wrench", "package", "list", "timer", "zap", "server", "rocket",
+  "history", "lock", "wrench", "package", "list", "timer", "zap", "server", "rocket", "square-terminal",
 ];
 const pkg = JSON.parse(readFileSync("node_modules/lucide-static/package.json", "utf8"));
 const entries = names.map((name) => {

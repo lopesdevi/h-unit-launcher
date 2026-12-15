@@ -663,6 +663,9 @@ pub struct LaunchPlan {
     pub cwd: PathBuf,
     pub env: Vec<(String, String)>,
     pub label: String,
+    pub adapter: &'static str,
+    /// `crashes.log` the runtime writes under its data folder for this title.
+    pub crash_log: Option<PathBuf>,
 }
 
 fn profile_values(graphics: &GameGraphics, profile: &Profile) -> BTreeMap<String, String> {
@@ -884,6 +887,8 @@ pub fn plan(
         args,
         cwd: exe_dir,
         env,
+        adapter: a.id,
+        crash_log: title_id(game).map(|t| data.join(t).join("crashes.log")),
     }))
 }
 

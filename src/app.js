@@ -15,7 +15,7 @@ const icons = Object.fromEntries(Object.entries({
   temperature: "thermometer", clock: "clock", trash: "trash-2", rollback: "rotate-ccw", external: "external-link",
   close: "x", minimize: "minus", maximize: "square", ok: "circle-check", error: "circle-x", warning: "circle-alert", update: "circle-arrow-up", power: "power",
   panel: "panel-right", game: "gamepad-2", device: "fingerprint", history: "history", lock: "lock", wrench: "wrench",
-  package: "package", list: "list", timer: "timer", zap: "zap", server: "server", setup: "rocket",
+  package: "package", list: "list", timer: "timer", zap: "zap", server: "server", setup: "rocket", copy: "copy", console: "square-terminal",
 }).map(([key, name]) => [key, lucide[name]]));
 const views = [
   ["home", "Início"],
@@ -29,6 +29,7 @@ const views = [
   ["optimizer", "Otimização"],
   ["performance", "Desempenho"],
   ["diagnostics", "Diagnóstico"],
+  ["console", "Console"],
   ["about", "Configurações"],
 ];
 
@@ -978,7 +979,7 @@ function exit_report(report) {
       ),
       h("span"),
     ),
-    { flush: true },
+    { flush: true, action: button("Abrir no Console", () => ((state.view = "console"), render()), { icon: "console", size: "small" }) },
   );
 }
 
@@ -1133,7 +1134,7 @@ function render_about() {
   ];
 }
 
-const renderers = { setup: render_setup, saves:render_save_library, builds:render_components, graphics:render_graphics, presets:render_presets_library, dxvk:renderStudio, "local-builds":renderStudio, home: render_home, library: render_library, optimizer: render_optimizer, performance: render_performance, diagnostics: render_diagnostics, assistant: render_assistant, about: render_about };
+const renderers = { setup: render_setup, saves:render_save_library, builds:render_components, graphics:render_graphics, presets:render_presets_library, dxvk:renderStudio, "local-builds":renderStudio, home: render_home, library: render_library, optimizer: render_optimizer, performance: render_performance, diagnostics: render_diagnostics, console: render_console, assistant: render_assistant, about: render_about };
 
 function render() {
   if (!state.overview) return;
@@ -1168,6 +1169,7 @@ function on_sample(sample) {
 
 function on_start(running) {
   state.overview.running = running;
+  console_reset();
   update_session();
   render();
 }
@@ -1177,9 +1179,11 @@ async function on_exit(report) {
   state.last_exit = report;
   state.overview = await invoke("overview");
   if (state.selected_game === report.entry_id && state.game_tab === "saves") state.backups = await invoke("list_backups", { entryId: report.entry_id });
-  if (report.diagnosis.crashed) {
-    state.view = "diagnostics";
-    toast(`${report.game_name} fechou com erro. Veja o diagnóstico.`, "error");
+  await console_refresh().catch(() => {});
+  console_state.history = null;
+  if (report.diagnosis.crashed || report.findings?.some((finding) => finding.severity === "error")) {
+    state.view = "console";
+    toast(`${report.game_name} fechou com erro. Veja a análise no Console.`, "error");
   } else {
     toast(`${report.game_name} encerrado após ${duration(report.session.duration_seconds)}.`);
   }
@@ -1223,6 +1227,7 @@ async function start() {
   await listen("performance_sample", (event) => on_sample(event.payload));
   await listen("game_started", (event) => on_start(event.payload));
   await listen("game_exited", (event) => on_exit(event.payload));
+  await listen("console_lines", (event) => console_receive(event.payload));
   if (preference("start", "home") === "home" && !state.overview.games.length) state.view = "setup";
   render();
   update_session();

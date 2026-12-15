@@ -45,6 +45,7 @@ Measured GPU compatibility · signed catalog · per-game graphics presets · DLS
 | | |
 |---|---|
 | **First steps** | Three steps for players with no experience: the layer recommended for the measured hardware, the game build folder (the executable is found through `MicrosoftGame.config`) and **Apply and play**, which binds the layer and applies the recommended configuration. |
+| **Console** | Everything a layer prints while the game runs, live, filtered by errors and warnings and searchable, one log file per session. When the game closes, the layer's `crashes.log` and its output are matched against the cases the projects document: what happened, the cause and how to fix it, with the log lines behind it. **Copy report** leaves the Windows user name out. |
 | **Automatic updates** | The launcher installs its new signed version on start. Active layers update to the authors' newest stable release on start and every 6 hours, keeping the previous version for rollback. Both can be turned off. |
 | **Runtime manager** | One-click install of Xbox Series to Windows D3D12 compatibility layers from GitHub Releases. Versions sit side by side, with activate, rollback, per-file SHA-256 integrity checks, local file import and a change history. |
 | **Measured compatibility** | Reads Direct3D 12 feature level, Shader Model, Resource Binding Tier, enhanced barriers, wave32 lanes, mesh shaders, DXR tier and x86-64-v3 / AVX2 from the D3D12 runtime, never from the GPU's marketing name. Detects virtual machines, cloud instances and hybrid laptops. |
@@ -104,7 +105,7 @@ Support levels repeat each project's own documentation. The launcher's compatibi
 | `-2147483645` | `0x80000003` | Manual stream budget set too low | Set the stream budget back to automatic |
 | `-2005270522` | `0x887A0006` | VODKA RDNA hang after 5–15 minutes | Fixed in VODKA RDNA 1.4.1-pre.1, according to its release notes |
 
-**Diagnostics** shows the same explanations after a crash, with the faulting module when Windows recorded it.
+**Console** shows the same explanations after a crash, with the matching lines of the log and of the layer's `crashes.log`. For `0x80000003`, the crash address is compared with the addresses LarpCity's and Clancy's troubleshooting guides document (missing `ttdb_graphics.ttpf`, unmounted `.rpf` packages, streaming deadlock at `+0x2279daa` and others); for the missing-file cases the game folder is checked on the spot. **Diagnostics** keeps the exit code explanation, with the faulting module when Windows recorded it.
 
 ## AI analysis and privacy
 
