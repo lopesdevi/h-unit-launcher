@@ -79,6 +79,9 @@ jobs:
       - name: Publish to the catalog branch
         run: |
           cp publish/catalog.json "$RUNNER_TEMP/catalog.json"
+          # The release sync rewrote catalog/catalog.json; the signed copy is kept above, so
+          # drop the change before switching to the catalog branch.
+          git checkout -- .
           if git ls-remote --exit-code --heads origin catalog; then
             git fetch origin refs/heads/catalog
             git switch --detach FETCH_HEAD
