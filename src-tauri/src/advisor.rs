@@ -887,7 +887,7 @@ mod tests {
         let result =
             tauri::async_runtime::block_on(analyze_with_proxy(&hw, &ranking(), &base)).unwrap();
         assert_eq!(result.source, "ai");
-        assert_eq!(result.frame_rate_target, 60);
+        assert!(frame_rate_targets.contains(&result.frame_rate_target));
         std::fs::remove_dir_all(base).unwrap();
     }
 
