@@ -100,17 +100,46 @@ pub struct Analysis {
 
 const analysis_file: &str = "ai-analysis.json";
 
-/// The AI analysis this PC already received, kept for offline display.
-pub fn stored_analysis(base: &Path) -> Option<Analysis> {
-    let mut analysis: Analysis =
-        serde_json::from_slice(&std::fs::read(base.join(analysis_file)).ok()?).ok()?;
-    analysis.source = "ai".into();
-    analysis.reused = true;
-    Some(analysis)
+// A cached answer is valid only for this hardware, display and compatible catalog.
+fn fingerprint(hw: &HardwareProfile, ranking: &[Compatibility]) -> String {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(request_payload(hw, ranking).to_string())
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
 }
 
-fn store_analysis(base: &Path, analysis: &Analysis) {
-    if let Ok(bytes) = serde_json::to_vec(analysis) {
+pub fn current_analysis(base: &Path, hw: &HardwareProfile, ranking: &[Compatibility]) -> Analysis {
+    let local = analyze_locally(hw, ranking);
+    let load = || -> Option<Analysis> {
+        let bytes = std::fs::read(base.join(analysis_file)).ok()?;
+        let (key, mut a): (String, Analysis) = serde_json::from_slice(&bytes).ok()?;
+        if key != fingerprint(hw, ranking) {
+            return None;
+        }
+        validate(&a, hw, ranking).ok()?;
+        clamp_to_hardware(&mut a, hw, &local);
+        a.source = "ai".into();
+        a.reused = true;
+        Some(a)
+    };
+    load().unwrap_or(local)
+}
+
+fn store_analysis(
+    base: &Path,
+    analysis: &Analysis,
+    hw: &HardwareProfile,
+    ranking: &[Compatibility],
+) {
+    // Only store input fields. Derived fields are intentionally rejected by the wire schema.
+    let Ok(serde_json::Value::Object(mut payload)) = serde_json::to_value(analysis) else {
+        return;
+    };
+    for key in ["source", "note", "vram_budget_mb"] {
+        payload.remove(key);
+    }
+    if let Ok(bytes) = serde_json::to_vec(&(fingerprint(hw, ranking), payload)) {
         let _ = std::fs::write(base.join(analysis_file), bytes);
     }
 }
@@ -160,11 +189,39 @@ pub fn analyze_locally(hardware: &HardwareProfile, ranking: &[Compatibility]) ->
         GpuFamily::NvidiaLegacy | GpuFamily::NvidiaGtx16 | GpuFamily::AmdLegacy
     ) || gpu.is_some_and(|g| g.caps.shader_model_at_least(6, 6) == Some(false));
 
+    // The same capacity can describe a midrange card or a flagship. Model tiers
+    // are starting points, subject to memory, mobile power and measured capabilities.
+    let model = gpu.map(|g| g.name.to_ascii_uppercase()).unwrap_or_default();
+    let desktop = !hardware.system.laptop && !model.contains("LAPTOP") && !model.contains("MOBILE");
+    let top = [
+        "RTX 5090",
+        "RTX 5080",
+        "RTX 5070 TI",
+        "RTX 4090",
+        "RTX 4080",
+        "RTX 4070 TI SUPER",
+        "RTX 3090",
+        "RX 9070 XT",
+        "RX 7900 XT",
+        "RX 6950 XT",
+        "RX 6900 XT",
+    ]
+    .iter()
+    .any(|name| model.contains(name));
+    let mid = [
+        "RTX 4060", "RTX 5060", "RTX 3060", "RX 7600", "RX 9060", "ARC A770",
+    ]
+    .iter()
+    .any(|name| model.contains(name));
     let tier = match vram_mb {
         _ if integrated => "entrada",
         0..=7_400 => "entrada",
+        _ if mid => "intermediario",
+        _ if top && desktop && vram_mb >= 15_800 => "entusiasta",
+        _ if !desktop && vram_mb > 10_900 => "alto",
         7_401..=10_900 => "intermediario",
-        10_901..=15_000 => "alto",
+        10_901..=15_799 => "alto",
+        _ if !top => "alto",
         _ => "entusiasta",
     };
     let tier = if legacy && tier != "entrada" {
@@ -236,7 +293,10 @@ pub fn analyze_locally(hardware: &HardwareProfile, ranking: &[Compatibility]) ->
     });
 
     let generators = gpu.map(|g| g.frame_generators.clone()).unwrap_or_default();
-    let frame_generation = if tier == "entrada" {
+    let frame_generation = if tier == "entrada"
+        || (tier == "entusiasta" && !display_above_gpu)
+        || hardware.display.refresh_hz <= 60
+    {
         "off"
     } else if generators.iter().any(|g| g == "dlss") {
         "dlss"
@@ -323,7 +383,7 @@ pub fn analyze_locally(hardware: &HardwareProfile, ranking: &[Compatibility]) ->
         "Low RAM"
     } else if integrated || vram_mb < 6_144 {
         "Low VRAM"
-    } else if virtual_host {
+    } else if virtual_host && !matches!(tier, "alto" | "entusiasta") {
         "Cloud Gaming"
     } else {
         match tier {
@@ -352,7 +412,9 @@ pub fn analyze_locally(hardware: &HardwareProfile, ranking: &[Compatibility]) ->
             .collect(),
         component,
         preset: preset.into(),
-        alternative: if preset == "Balanced" {
+        alternative: if preset == "Ultra Quality" {
+            "Quality"
+        } else if preset == "Balanced" {
             "Performance"
         } else {
             "Balanced"
@@ -540,6 +602,44 @@ fn validate(
 /// Keeps hard limits from the measured hardware even when the model disagrees.
 fn clamp_to_hardware(analysis: &mut Analysis, hardware: &HardwareProfile, local: &Analysis) {
     let gpu = hardware.primary_gpu.as_ref();
+    let capable = matches!(local.tier.as_str(), "entusiasta" | "alto")
+        && !matches!(local.bottleneck.as_str(), "cpu" | "ram");
+    // The proxy can reuse an earlier PC record. Reconcile the complete
+    // recommendation, including explanations, when its hardware assumptions fail.
+    if analysis.tier != local.tier
+        || (capable
+            && (matches!(
+                analysis.preset.as_str(),
+                "Low VRAM" | "Low RAM" | "Cloud Gaming" | "Ultra Performance" | "Performance"
+            ) || analysis.console_profile != local.console_profile
+                || resolution_height(&analysis.target_resolution)
+                    < resolution_height(&local.target_resolution)
+                || (local.tier == "entusiasta"
+                    && (analysis.preset != "Ultra Quality"
+                        || analysis.upscaler_mode != "native"
+                        || analysis.texture_quality != "ultra"
+                        || analysis.frame_rate_target < local.frame_rate_target))
+                || matches!(analysis.texture_quality.as_str(), "low" | "medium")
+                || analysis.reason_codes.iter().any(|r| {
+                    r == "vram_limited" || r == "legacy_gpu" || r == "integrated_graphics"
+                })))
+    {
+        let (source, reused, at) = (
+            analysis.source.clone(),
+            analysis.reused,
+            analysis.analyzed_at,
+        );
+        *analysis = local.clone();
+        analysis.source = source;
+        analysis.reused = reused;
+        analysis.analyzed_at = at;
+        analysis.note = "Sugestão ajustada aos dados atuais da GPU, memória e tela.".into();
+    }
+    if hardware.display.refresh_hz <= 60
+        || local.tier == "entusiasta" && analysis.upscaler_mode == "native"
+    {
+        analysis.frame_generation = "off".into();
+    }
     analysis.budget_percent = analysis.budget_percent.min(local.budget_percent);
     analysis.vram_budget_mb = gpu
         .filter(|g| !g.integrated)
@@ -760,10 +860,10 @@ pub async fn analyze_with_proxy(
     let mut analysis: Analysis = serde_json::from_slice(&data)
         .map_err(|_| "Resposta da IA fora do formato esperado.".to_string())?;
     validate(&analysis, hardware, ranking)?;
+    analysis.note.clear();
     clamp_to_hardware(&mut analysis, hardware, &analyze_locally(hardware, ranking));
     analysis.source = "ai".to_string();
-    analysis.note = String::new();
-    store_analysis(base, &analysis);
+    store_analysis(base, &analysis, hardware, ranking);
     Ok(analysis)
 }
 
@@ -819,6 +919,65 @@ mod tests {
         assert!(results[1].reused, "reinstall must get the stored analysis");
         assert_eq!(results[0].preset, results[1].preset);
         println!("{:#?}", results[0]);
+    }
+
+    #[test]
+    fn strong_gpu_and_stale_recommendations() {
+        let mut hw = hardware::probe();
+        let Some(mut gpu) = hw.primary_gpu.clone() else {
+            return;
+        };
+        hw.system.laptop = false;
+        hw.system.virtual_machine = false;
+        hw.system.cloud_instance = false;
+        hw.cpu.logical_cores = 16;
+        hw.cpu.avx2 = true;
+        hw.memory.total_mb = 32768;
+        hw.display.width = 3840;
+        hw.display.height = 2160;
+        hw.display.refresh_hz = 144;
+        gpu.integrated = false;
+        gpu.virtualized = false;
+        gpu.ray_tracing = true;
+        gpu.caps.shader_model = Some("6.7".into());
+        let base = std::env::temp_dir().join(crate::library::new_identifier());
+        std::fs::create_dir(&base).unwrap();
+        for (name, family, vram) in [
+            ("NVIDIA GeForce RTX 5090", GpuFamily::NvidiaRtx50, 32600),
+            (
+                "NVIDIA GeForce RTX 4080 SUPER",
+                GpuFamily::NvidiaRtx40,
+                16340,
+            ),
+            ("AMD Radeon RX 7900 XTX", GpuFamily::AmdRdna3, 24576),
+            ("AMD Radeon RX 9070 XT", GpuFamily::AmdRdna4, 16384),
+        ] {
+            gpu.name = name.into();
+            gpu.vram_mb = vram;
+            gpu.family = family;
+            hw.primary_gpu = Some(gpu.clone());
+            let local = analyze_locally(&hw, &[]);
+            assert_eq!(local.preset, "Ultra Quality", "{name}");
+            let mut bad = local.clone();
+            bad.preset = "Performance".into();
+            bad.console_profile = "series-s".into();
+            bad.target_resolution = "1280x720".into();
+            bad.frame_rate_target = 30;
+            clamp_to_hardware(&mut bad, &hw, &local);
+            assert_eq!(bad.preset, "Ultra Quality");
+            assert_eq!(bad.console_profile, "series-x");
+            assert_eq!(bad.frame_rate_target, 120);
+            assert_eq!(bad.target_resolution, "3840x2160");
+            store_analysis(&base, &bad, &hw, &[]);
+            assert!(current_analysis(&base, &hw, &[]).reused);
+        }
+        gpu.name = "NVIDIA GeForce RTX 4060 Ti".into();
+        gpu.family = GpuFamily::NvidiaRtx40;
+        hw.primary_gpu = Some(gpu);
+        let mid = current_analysis(&base, &hw, &[]);
+        assert!(!mid.reused);
+        assert_eq!(mid.preset, "Balanced");
+        std::fs::remove_dir_all(base).unwrap();
     }
 
     #[test]

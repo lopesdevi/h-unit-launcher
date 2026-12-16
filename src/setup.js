@@ -8,7 +8,7 @@ const start_keys = ["console_profile", "stream_budget_mb", "resolution"];
 
 const auto_update_options = {
   launcher: ["Atualizar o launcher sozinho", "Ao abrir, baixa a versão nova assinada, instala e reinicia. Nunca durante um jogo."],
-  components: ["Atualizar as camadas sozinho", "Ao abrir e a cada 6 horas, instala a versão estável nova de cada camada ativa, confere o SHA-256 e ativa. A anterior fica para rollback."],
+  components: ["Atualizar as camadas sozinho", "Ao abrir e a cada 6 horas, atualiza cada port ativo com a versão estável mais recente (ou pré-lançamento se não houver estável), confere o SHA-256 e mantém a anterior para rollback."],
   prune: ["Guardar só a versão anterior", "Depois de atualizar, apaga as versões baixadas mais antigas que a anterior. Arquivos importados por você ficam."],
 };
 
@@ -261,7 +261,7 @@ async function prune_versions(component) {
 
 let auto_update_timer = null;
 
-/// Launcher first (it restarts), then every active component with a newer stable release.
+/// Launcher first (it restarts), then every active component with a newer catalog release.
 /// A newer version that is installed but not active was left on purpose (rollback) and stays.
 async function run_auto_updates(first) {
   if (!state.overview || state.overview.running || runtime.pending) return;
@@ -289,7 +289,7 @@ async function run_auto_updates(first) {
   if (!inventory) return;
   for (const [id, active] of Object.entries(inventory.active)) {
     const component = inventory.components.find((item) => item.id === id);
-    const latest = component?.releases.find((item) => item.channel === "stable");
+    const latest = component?.releases.find((item) => item.channel === "stable") ?? component?.releases[0];
     if (!latest || latest.version === active) continue;
     if (runtime.inventory.installed.some((item) => item.component === id && item.version === latest.version)) continue;
     if (state.overview.running || runtime.pending) return;

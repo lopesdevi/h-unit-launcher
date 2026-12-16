@@ -6,7 +6,7 @@
 
 ### Windows desktop launcher and runtime manager for Xbox Series / GDK D3D12 compatibility layers
 
-Install, verify, configure and switch **VODKA, VODKA RDNA, LarpCity, Larp AMD, MiniXS and Clancy** from one place.<br />
+Install, verify, configure and switch **VODKA, VODKA RDNA, LarpCity, Clancy, Sixmoon and OldWolf** from one place.<br />
 Measured GPU compatibility · signed catalog · per-game graphics presets · DLSS / FSR / XeSS · low VRAM profiles · save backups.
 
 [![Latest release](https://img.shields.io/github/v/release/lopesdevi/h-unit-launcher?include_prereleases&label=release&color=7b6cf6)](https://github.com/lopesdevi/h-unit-launcher/releases)
@@ -21,7 +21,7 @@ Measured GPU compatibility · signed catalog · per-game graphics presets · DLS
 </div>
 
 > [!IMPORTANT]
-> **No game files. No component code.** H-Unit Launcher contains no game files, game code, game assets, saves or proprietary SDK binaries, and it does not bundle the compatibility layers it manages. Each layer is downloaded from its author's own GitHub release and checked against a pinned SHA-256 before anything is extracted. Vendor runtimes (Agility SDK, FidelityFX, DLSS, XeSS, SDL3) come from their official sources, with their license files. **You supply your own copy of the game.** This project is not affiliated with or endorsed by the game's developer or publisher, or by Microsoft, NVIDIA, AMD or Intel.
+> **No game files. No component code.** H-Unit Launcher contains no game files, game code, game assets, saves or proprietary SDK binaries, and it does not bundle the compatibility layers it manages. Each layer is downloaded from its listed upstream release and checked against the signed catalog's SHA-256 before anything is extracted. Vendor runtimes (Agility SDK, FidelityFX, DLSS, XeSS, SDL3) come from their official sources, with their license files. **You supply your own copy of the game.** This project is not affiliated with or endorsed by the game's developer or publisher, or by Microsoft, NVIDIA, AMD or Intel.
 
 ---
 
@@ -46,14 +46,15 @@ Measured GPU compatibility · signed catalog · per-game graphics presets · DLS
 |---|---|
 | **First steps** | Three steps for players with no experience: the layer recommended for the measured hardware, the game build folder (the executable is found through `MicrosoftGame.config`) and **Apply and play**, which binds the layer and applies the recommended configuration. |
 | **Console** | Everything a layer prints while the game runs, live, filtered by errors and warnings and searchable, one log file per session. When the game closes, the layer's `crashes.log` and its output are matched against the cases the projects document: what happened, the cause and how to fix it, with the log lines behind it. **Copy report** leaves the Windows user name out. |
-| **Automatic updates** | The launcher installs its new signed version on start. Active layers update to the authors' newest stable release on start and every 6 hours, keeping the previous version for rollback. Both can be turned off. |
-| **Runtime manager** | One-click install of Xbox Series to Windows D3D12 compatibility layers from GitHub Releases. Versions sit side by side, with activate, rollback, per-file SHA-256 integrity checks, local file import and a change history. |
+| **Automatic updates** | The launcher installs its new signed version on start. Every active layer checks the newest stable release on start and every 6 hours (using a prerelease only when no stable release is listed), verifies SHA-256 and keeps the previous version for rollback. Both can be turned off. |
+| **Runtime manager** | One-click install of Xbox Series to Windows D3D12 compatibility layers from their listed upstream releases. Versions sit side by side, with activate, rollback, per-file SHA-256 integrity checks, local file import and a change history. |
 | **Measured compatibility** | Reads Direct3D 12 feature level, Shader Model, Resource Binding Tier, enhanced barriers, wave32 lanes, mesh shaders, DXR tier and x86-64-v3 / AVX2 from the D3D12 runtime, never from the GPU's marketing name. Detects virtual machines, cloud instances and hybrid laptops. |
 | **Graphics presets** | Ultra Performance, Performance, Balanced, Quality, Ultra Quality, Low VRAM, Low RAM, Low Latency and Cloud Gaming, plus memory profiles for **4 GB to 64 GB of VRAM**. |
 | **Every setting, per game** | Series S or Series X, streaming budget, resolution, window mode, HDR, upscaler, mode and sharpening, frame rate, frame generation up to 6x, Reflex and AMD Anti-Lag, texture and quality settings, ray-traced shadows, BVH and Ray Reconstruction, motion blur and depth of field. Only the `settings.ini` keys each project documents are written, with exact per-layer values; **Game default** hands a setting back to the game's menu. Backup first, read-back check after, one-click restore. |
 | **Upscaling and frame generation** | DLSS on GeForce RTX, FSR and XeSS where supported; DLSS Frame Generation and FSR Frame Generation only where the layer and the GPU allow it. |
 | **Isolated data** | Each layer gets its own `LARP_DATA_DIR` and `LARP_CACHE_DIR`, so runtimes never overwrite each other's saves, settings or shader caches. |
 | **Save library** | Progress categories, backup before every restore, import of saves found in known runtime folders (`saves` and `storage` together), ZIP export with path-traversal protection. |
+| **Mods** | Browse eight PortWatch project references, search by name or author, and save up to 50 GitHub project links locally. H-Unit does not download or inject third-party code. |
 | **Windows optimization** | Power plan, Game Mode, background recording, dedicated GPU and hardware-accelerated GPU scheduling. Each tweak shows current state, change, benefit and side effects, and can be reverted. |
 | **Performance and diagnostics** | CPU, GPU, RAM, VRAM and effective CPU clock. NVIDIA sensors through `nvidia-smi`. FPS, frametime and 1% low through Intel PresentMon. Runtime exit codes explained with a confidence level, and a technical report without personal data. |
 
@@ -75,10 +76,13 @@ Measured GPU compatibility · signed catalog · per-game graphics presets · DLS
 |---|---|---|---|---|---|---|
 | **VODKA** | [skuza-oss/vodka](https://github.com/skuza-oss/vodka) | Tested | Experimental (RDNA 2+) | Unverified | ZIP + Agility SDK | DLSS, FSR, XeSS; frame generation up to 4x |
 | **VODKA RDNA** | [VGLALALA/vodka-rdna](https://github.com/VGLALALA/vodka-rdna) | — | Experimental (tested on RX 7900 XTX) | — | ZIP + Agility SDK | Radeon-focused VODKA fork; use FSR |
-| **LarpCity** | [larpcity/larp](https://github.com/larpcity/larp) | Tested | Separate AMD channel | Separate Arc channel (B-series) | FULL ZIP | Agility SDK, DLSS and FSR included; frame generation up to 6x |
-| **Larp AMD** | [iceboerg00/larp-amd](https://github.com/iceboerg00/larp-amd) | Works | Tested (RX 6000/7000/9000) | Works | FULL ZIP | Anti-Lag 2; frame generation up to 6x |
-| **MiniXS** | [Androtim/MiniXS](https://github.com/Androtim/MiniXS) | Supported | Supported | Unverified | Single EXE + Agility SDK | Lowest RAM and VRAM footprint focus; ray tracing optional |
-| **Clancy** | [ka1qux/clancy-larp](https://github.com/ka1qux/clancy-larp) | Supported (run `nvidia-shader-heap.cmd` once as administrator) | Tested (RX 7800 XT) | Supported (Arc) | ZIP + Agility SDK | Based on Larp AMD; picture at the screen size, FSR 3.1/4, DLSS, MVFG frame generation up to 6x; DirectX 12 Ultimate and 8 GB VRAM or more |
+| **LarpCity (NVIDIA)** | [larpcity/larp](https://git.larpcity.xyz/larpcity/larp) | Tested | Unsupported | Unsupported | FULL ZIP | Agility SDK, DLSS and FSR included; frame generation up to 6x |
+| **LarpCity (AMD)** | [larpcity/larp](https://git.larpcity.xyz/larpcity/larp) | Unsupported | Experimental | Unsupported | FULL ZIP | Separate AMD channel |
+| **LarpCity (Intel Arc)** | [larpcity/larp](https://git.larpcity.xyz/larpcity/larp) | Unsupported | Unsupported | Experimental (B-series) | FULL ZIP | Separate Intel Arc channel |
+| **Clancy** | [ka1qux/clancy-larp](https://github.com/ka1qux/clancy-larp) | Supported (run `nvidia-shader-heap.cmd` once as administrator) | Tested (RX 7800 XT) | Supported (Arc) | ZIP + Agility SDK | Based on the `larp-amd` codebase; picture at the screen size, FSR 3.1/4, DLSS, MVFG frame generation up to 6x; DirectX 12 Ultimate and 8 GB VRAM or more |
+| **Sixmoon 5** | [SrMoon/sixmoon](https://git.sixmoon.org/SrMoon/sixmoon) | Experimental | Experimental | Unverified | Portable ZIP | Prepares pipelines before launch |
+| **Sixmoon Classic** | [srmooon/sixmoon](https://github.com/srmooon/sixmoon) | Experimental | Experimental | Unverified | ZIP | Legacy 1.x channel |
+| **OldWolf RX 580** | [bymsec/victory-rx580](https://github.com/bymsec/victory-rx580) | Unverified | Tested (RX 580 8 GB) | Unverified | ZIP | Launcher selects only `simo/victory.exe` from the archive |
 
 Support levels repeat each project's own documentation. The launcher's compatibility check combines them with what your GPU reports.
 
@@ -87,11 +91,11 @@ Support levels repeat each project's own documentation. The launcher's compatibi
 | VRAM | Console profile | Stream budget | Source |
 |---|---|---|---|
 | 4 GB | Series S, textures 2 levels down | automatic | Below every documented minimum; may not start |
-| 6 GB | Series S, textures 2 levels down | automatic (LarpCity floor: 2400 MB) | LarpCity, MiniXS, VODKA |
+| 6 GB | Series S, textures 2 levels down | automatic (LarpCity floor: 2400 MB) | LarpCity, VODKA |
 | 8 GB | Series S | automatic (≈2400–2730 MB) | LarpCity, VODKA |
-| 10 GB | Series S | 2500 MB (marked unverified upstream) | LarpCity, MiniXS |
-| 12 GB | Series S, or Series X with a 3000 MB budget (Larp AMD recommends Series X from 12 GB) | automatic / 3000 MB | LarpCity, Larp AMD |
-| 16–32 GB | Series X | default | LarpCity, MiniXS |
+| 10 GB | Series S | 2500 MB (marked unverified upstream) | LarpCity |
+| 12 GB | Series S, or Series X with a 3000 MB budget | automatic / 3000 MB | LarpCity |
+| 16–32 GB | Series X | default | LarpCity |
 | 48–64 GB+ | Series X | default | Above the upstream tables; same values as 32 GB |
 
 ## Troubleshooting: exit codes
@@ -114,7 +118,7 @@ An optional analysis with **Claude Haiku 5.5** picks a runtime, a preset and set
 ## Security model
 
 - **Signed catalog** (Ed25519) lists every authorized source, release, SHA-256, size, file count and unpacked size. It is checked against the GitHub API and the real ZIP central directory in CI.
-- **Downloads** go only to GitHub release hosts, nuget.org and commit-pinned GitHub raw files. Size is exact and SHA-256 is checked while streaming; a mismatch deletes the file.
+- **Downloads** go only to allow-listed GitHub/Gitea release hosts, nuget.org and commit-pinned GitHub raw files. Size is exact and SHA-256 is checked while streaming; a mismatch deletes the file.
 - **Extraction** rejects links, `..`, reserved Windows names and alternate data streams, enforces limits, and stages into a temporary folder before an atomic rename.
 - **Nothing downloaded runs at install time.** The runtime's executable hash is checked again before every launch.
 - **Release pipeline** signs with Authenticode inside the Tauri bundler, then signs the updater package over the final installer and creates a draft for human review.
@@ -163,9 +167,10 @@ H-Unit Launcher only manages these projects; every credit belongs to their autho
 
 - **VODKA** by skuza: [skuza-oss/vodka](https://github.com/skuza-oss/vodka), GPL-3.0-or-later
 - **VODKA RDNA** by VGLALALA: [VGLALALA/vodka-rdna](https://github.com/VGLALALA/vodka-rdna), GPL-3.0-or-later
-- **LarpCity**: [larpcity/larp](https://github.com/larpcity/larp), GPL-3.0-or-later; based on VIctory and CNF's original `larp`
-- **Larp AMD** by iceboerg00: [iceboerg00/larp-amd](https://github.com/iceboerg00/larp-amd), GPL-3.0-or-later
-- **MiniXS** by Androtim: [Androtim/MiniXS](https://github.com/Androtim/MiniXS), GPL-3.0-or-later
+- **LarpCity**: [larpcity/larp](https://git.larpcity.xyz/larpcity/larp), GPL-3.0-or-later; based on VIctory and CNF's original `larp`
+- **Sixmoon 5** by SrMoon: [SrMoon/sixmoon](https://git.sixmoon.org/SrMoon/sixmoon), GPL-3.0-or-later
+- **Sixmoon Classic** by srmooon: [srmooon/sixmoon](https://github.com/srmooon/sixmoon), GPL-3.0-or-later
+- **VIctory RX 580 · OldWolf** by bymsec: [bymsec/victory-rx580](https://github.com/bymsec/victory-rx580), GPL-3.0-or-later
 - **Clancy** by ka1qux: [ka1qux/clancy-larp](https://github.com/ka1qux/clancy-larp), GPL-3.0-or-later; origins in its NOTICE
 - **Vendor runtimes**, downloaded from official sources with their licenses: Microsoft Direct3D 12 Agility SDK, AMD FidelityFX SDK, NVIDIA DLSS, Intel XeSS, SDL3
 - **Tools**: [Intel PresentMon](https://github.com/GameTechDev/PresentMon) (MIT), [Tauri](https://tauri.app), [Anthropic Claude](https://www.anthropic.com)
@@ -176,7 +181,9 @@ The launcher itself is released under the [MIT License](LICENSE). It does not in
 
 ## Português
 
-**Launcher para Windows que instala, verifica e configura camadas de compatibilidade D3D12 de títulos Xbox Series / GDK:** VODKA, VODKA RDNA, LarpCity, Larp AMD, MiniXS e Clancy.
+O catálogo v10 acompanha releases públicos do GitHub e dos forges do LarpCity e do Sixmoon 5. A aba **Mods** reúne projetos comunitários do PortWatch e permite guardar referências GitHub; instalações continuam manuais. O VIctory-Turing usa um executável local compilado pelo usuário. A [validação 0.6.4](docs/VALIDACAO-0.6.4.md) lista as fontes e limites.
+
+**Launcher para Windows que instala, verifica e configura camadas de compatibilidade D3D12 de títulos Xbox Series / GDK:** VODKA, VODKA RDNA, LarpCity NVIDIA/AMD/Arc, Clancy, Sixmoon 5, Sixmoon Classic e OldWolf RX 580.
 
 > **Sem arquivos do jogo e sem código dos componentes.** Cada camada é baixada da página de release do próprio autor e conferida por SHA-256 antes de extrair. Você fornece a sua própria cópia do jogo.
 

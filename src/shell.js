@@ -1,11 +1,8 @@
 // Window shell: grouped sidebar, titlebar status, inspector with live telemetry and runtime state.
 // Loaded before app.js; functions run after app.js defines state, h(), icon() and helpers.
 
-const rail_groups = [
-  ["Jogar", ["home", "setup", "library"]],
-  ["Configurar", ["builds", "graphics", "presets", "assistant", "saves"]],
-  ["Sistema", ["optimizer", "performance", "diagnostics", "console"]],
-];
+const primary_rail = ["library", "saves", "pastas", "diagnostics"];
+const secondary_rail = ["home", "setup", "builds", "mods", "presets", "assistant", "optimizer", "performance", "console", "about"];
 
 function rail_item(id, title) {
   const pending = id === "diagnostics" ? state.checks.filter((check) => check.level === "error" || check.level === "warning").length : 0;
@@ -13,7 +10,7 @@ function rail_item(id, title) {
   const count = pending || updates;
   return h(
     "button",
-    { class: "rail-item", "data-view": id, title: tr(title), "aria-current": state.view === id ? "page" : null, onclick: () => navigate(id) },
+    { class: "rail-item", "data-view": id, title: tr(title), "aria-current": state.view === id && (id !== "library" || state.library_mode === "ports") ? "page" : null, onclick: () => navigate(id) },
     icon(id),
     h("span", {}, title),
     count > 0 && h("span", { class: "rail-count", title: pending ? `${pending} itens pedem atenção` : `${updates} versões novas` }, count),
@@ -22,23 +19,42 @@ function rail_item(id, title) {
 
 function build_rail() {
   const titles = Object.fromEntries(views);
-  document.getElementById("rail-items").replaceChildren(...rail_groups.flatMap(([group, ids]) => [h("div", { class: "rail-group" }, group), ...ids.map((id) => rail_item(id, titles[id]))]));
+  const inventory = runtime.inventory;
+  const ports = inventory?.components ?? [];
+  const selected = state.selected_component ?? focused_component()?.id ?? ports[0]?.id;
+  const more = h("details", { class: "rail-more" },
+    h("summary", {}, icon("list"), "Mais seções"),
+    h("div", { class: "rail-more-list" }, secondary_rail.map((id) => rail_item(id, titles[id]))),
+  );
+  document.getElementById("rail-items").replaceChildren(
+    h("div", { class: "rail-brand" }, h("img", { src: "assets/symbol.png", alt: "" }), h("span", {}, "H-UNIT")),
+    ...primary_rail.map((id) => id === "pastas"
+      ? h("button", { class: `rail-folder ${state.view === "library" && state.library_mode === "games" ? "active" : ""}`, title: "Pastas", "aria-current": state.view === "library" && state.library_mode === "games" ? "page" : null, onclick: () => { state.view = "library"; state.library_mode = "games"; state.selected_game = null; render(); } }, icon("folder"), h("span", {}, "Pastas"))
+      : rail_item(id, id === "diagnostics" ? "Relatórios" : titles[id])),
+    h("div", { class: "rail-group" }, "Catálogo H-Unit"),
+    ...ports.map((component, index) => h("button", {
+      class: `sidebar-port ${selected === component.id ? "active" : ""}`,
+      style: `--port-cover-position:${(index * 13) % 100}%`,
+      title: component.name,
+      "aria-current": selected === component.id ? "true" : null,
+      onclick: () => { state.selected_component = component.id; state.library_mode = "ports"; navigate("library"); },
+    }, h("span", { class: "sidebar-port-mark" }, h("span", { class: `status-dot ${inventory.active[component.id] ? "ok" : "warn"}` })), h("span", {}, component.name))),
+    more,
+  );
   document.getElementById("rail-foot").replaceChildren(
-    rail_item("about", titles.about),
-    button("Discord", () => call("open_link", { key: "discord" }), { icon: "chat", kind: "ghost", size: "small", label: "Comunidade no Discord" }),
     h("div", { class: "rail-version" }, state.overview ? `v${state.overview.version}` : ""),
   );
   const crumb = document.getElementById("crumb");
   if (crumb) crumb.textContent = tr(titles[state.view] ?? "");
 }
 
-/// Installed components whose catalog has a newer stable release than the active one.
+/// Active components whose catalog has a newer release than the active one.
 function runtime_update_count() {
   const inventory = runtime.inventory;
   if (!inventory) return 0;
   return Object.entries(inventory.active).filter(([id, version]) => {
     const component = inventory.components.find((item) => item.id === id);
-    const latest = component?.releases.find((release) => release.channel === "stable");
+    const latest = component?.releases.find((release) => release.channel === "stable") ?? component?.releases[0];
     return latest && latest.version !== version && !inventory.installed.some((item) => item.component === id && item.version === latest.version);
   }).length;
 }
@@ -146,11 +162,14 @@ function update_titlebar_status() {
   if (!status) return;
   const inventory = runtime.inventory;
   const updates = runtime_update_count();
+  const gpu = state.overview?.hardware?.primary_gpu?.name;
   status.replaceChildren(...[
-    h("span", {}, "catálogo ", h("b", {}, inventory ? `v${inventory.catalog_version}` : "…")),
-    h("span", {}, "runtimes ", h("b", {}, inventory ? String(inventory.installed.length) : "…")),
-    updates > 0 && h("span", {}, "atualizações ", h("b", {}, String(updates))),
-    h("span", {}, "IA ", h("b", {}, state.analysis?.source === "ai" ? "feita" : "local")),
+    h("span", { class: "titlebar-context", "data-tauri-drag-region": "true" }, document.getElementById("crumb")?.textContent || "Biblioteca"),
+    gpu && h("span", { class: "titlebar-gpu", title: gpu }, icon("gpu"), gpu),
+    inventory && h("span", { class: "titlebar-catalog" }, `Catálogo v${inventory.catalog_version}`),
+    updates > 0 && h("button", { class: "titlebar-link update-link", onclick: () => navigate("builds"), title: `${updates} atualizações disponíveis` }, icon("update"), `${updates} atualizações`),
+    h("button", { class: "titlebar-link", onclick: () => call("open_link", { key: "discord" }), title: "Comunidade no Discord" }, icon("chat")),
+    h("button", { class: "titlebar-link", onclick: () => call("open_link", { key: "repository" }), title: "Projeto no GitHub" }, icon("code")),
   ].filter(Boolean));
 }
 
@@ -192,7 +211,9 @@ function bind_window_controls() {
   set("window-minimize", "minimize", () => app_window.minimize());
   set("window-maximize", "maximize", () => app_window.toggleMaximize());
   set("window-close", "close", () => app_window.close());
-  if (inspector_preference() === "collapsed") document.getElementById("window").classList.add("inspector-collapsed");
+  const preference = inspector_preference();
+  if (preference === "open") document.getElementById("window").classList.remove("inspector-collapsed");
+  if (preference === "collapsed") document.getElementById("window").classList.add("inspector-collapsed");
   window.matchMedia("(min-width: 1600px)").addEventListener("change", sync_inspector_toggle);
   sync_inspector_toggle();
 }

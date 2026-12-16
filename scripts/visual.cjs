@@ -12,10 +12,13 @@ async function main(){
   try{
     for(const populated of [false,true]) for(const [width,height,scale] of [[1240,800,1],[1040,680,1.25],[1280,720,1.5],[960,540,2]]){
       const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:scale,reducedMotion:"reduce",offline:true});
-      page.setDefaultTimeout(4000);
+      page.setDefaultTimeout(5000);
       page.on("pageerror",e=>issues.push(e.message));
       await page.addInitScript(({payload,populated})=>{
         if(populated)payload.overview.games=[payload.game];
+        payload.console_snapshot={session:null,lines:[],total:0,findings:[],crash_report:null,live:false};
+        payload.console_history=[];
+        payload.check_update={configured:false};
         window.__TAURI__={core:{invoke:async key=>{
           if(!(key in payload))throw Error("Unexpected IPC "+key);
           return structuredClone(payload[key]);
@@ -33,9 +36,13 @@ async function main(){
         }else if(!views.includes(id)){
           await page.locator('[role="tab"]').nth(["profiles","general","compatibility","saves-tab","sessions"].indexOf(id)).click();
           if(id==="compatibility")await page.getByText("Resultado",{exact:true}).waitFor();
-        }else await page.locator('[data-view="'+id+'"]').click();
+        }else {
+          const target=page.locator('[data-view="'+id+'"]').first();
+          if(!(await target.isVisible())) await page.locator('.rail-more summary').click();
+          await target.click();
+        }
         await page.locator("#view progress[aria-label]").first().waitFor({state:"hidden"});
-        const label=await page.locator("#view h1").first().textContent();
+        const label=await page.locator("#crumb").textContent();
         const key=(populated?"game-":"")+id;
         await page.evaluate(()=>Promise.all([...document.images].map(i=>i.decode())));
         const errors=await page.evaluate(()=>{
@@ -50,9 +57,11 @@ async function main(){
         results.push({width,height,scale,key,label});
         await page.screenshot({path:join(dir,key+"-"+scale+".png"),animations:"disabled",scale:"css"});
       }
-      await page.locator('[data-view="about"]').click();
-      await page.locator("#view select").first().selectOption("saves");
-      await page.locator('#view [role="switch"]').first().click();
+      const about=page.locator('[data-view="about"]');
+      if(!(await about.isVisible())) await page.locator('.rail-more summary').click();
+      await about.click();
+      await page.locator('#view select:has(option[value="saves"])').selectOption("saves");
+      await page.locator('#view label').filter({hasText:"Reduzir movimento"}).locator("input").click();
       await page.reload();
       await page.waitForSelector('[data-view="saves"][aria-current="page"]');
       assert(await page.locator("html").evaluate(n=>n.classList.contains("reduce-motion")));

@@ -1203,7 +1203,7 @@ dependencies = [
 
 [[package]]
 name = "h-unit-launcher"
-version = "0.6.2"
+version = "0.6.4"
 dependencies = [
  "base64 0.22.1",
  "goblin",

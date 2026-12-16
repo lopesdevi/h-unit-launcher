@@ -137,7 +137,7 @@ fn ensure_identifier(identifier: &str) -> Result<(), String> {
     Err("Identificador inválido.".to_string())
 }
 
-fn game_directory(base_directory: &Path, entry_id: &str) -> Result<PathBuf, String> {
+pub(crate) fn game_directory(base_directory: &Path, entry_id: &str) -> Result<PathBuf, String> {
     ensure_identifier(entry_id)?;
     Ok(base_directory.join("saves").join(entry_id))
 }

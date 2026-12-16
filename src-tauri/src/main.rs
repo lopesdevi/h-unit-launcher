@@ -352,15 +352,11 @@ async fn analyze_hardware(
     state: State<'_, StateManager>,
     use_assistant: bool,
 ) -> Result<Analysis, String> {
-    // One AI analysis per PC: once this machine has it, that answer is reused everywhere.
-    if let Some(stored) = advisor::stored_analysis(state.base_directory()) {
-        return Ok(stored);
-    }
     let hardware = state.hardware();
     let catalog = catalog::load(state.base_directory(), false).await?;
     let ranking = components::ranking(&catalog.components, &hardware);
-    let local = advisor::analyze_locally(&hardware, &ranking);
-    if !use_assistant {
+    let local = advisor::current_analysis(state.base_directory(), &hardware, &ranking);
+    if !use_assistant || local.reused {
         return Ok(local);
     }
     match advisor::analyze_with_proxy(&hardware, &ranking, state.base_directory()).await {
@@ -396,6 +392,47 @@ fn open_link(key: String) -> Result<(), String> {
         .find(|(name, _)| *name == key)
         .ok_or("Link desconhecido.")?;
     process::run_hidden("rundll32.exe", &["url.dll,FileProtocolHandler", url]).map(|_| ())
+}
+
+#[tauri::command]
+fn open_mod_source(repository: String) -> Result<(), String> {
+    let url = mod_source_url(&repository)?;
+    process::run_hidden("rundll32.exe", &["url.dll,FileProtocolHandler", &url]).map(|_| ())
+}
+
+fn mod_source_url(repository: &str) -> Result<String, String> {
+    let repository = repository
+        .strip_prefix("https://github.com/")
+        .unwrap_or(repository)
+        .trim_end_matches(".git");
+    let mut parts = repository.split('/');
+    let (Some(owner), Some(repo), None) = (parts.next(), parts.next(), parts.next()) else {
+        return Err("Use um endereço de repositório GitHub com autor e projeto.".into());
+    };
+    let valid = |part: &str| {
+        !part.is_empty()
+            && part != "."
+            && part != ".."
+            && part
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_' | b'.'))
+    };
+    if !valid(owner) || !valid(repo) {
+        return Err("Endereço de repositório inválido.".into());
+    }
+    Ok(format!("https://github.com/{owner}/{repo}"))
+}
+
+#[tauri::command]
+fn open_backup_folder(state: State<StateManager>, entry_id: String) -> Result<(), String> {
+    let game = state.game(&entry_id)?;
+    let folder = saves::game_directory(state.base_directory(), &game.id)?;
+    std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+    std::process::Command::new("explorer.exe")
+        .arg(folder)
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -461,6 +498,19 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
+            if let Some(window) = app.get_webview_window("main") {
+                if let Ok(Some(screen)) = window.current_monitor() {
+                    let area = screen.work_area();
+                    let size = area.size.to_logical::<f64>(screen.scale_factor());
+                    if size.width < 1240. || size.height < 800. {
+                        let _ = window.set_size(tauri::LogicalSize::new(
+                            size.width.min(1240.),
+                            size.height.min(800.),
+                        ));
+                        let _ = window.center();
+                    }
+                }
+            }
             let base_directory = app.path().app_local_data_dir()?;
             std::fs::create_dir_all(&base_directory)?;
             let state = StateManager::new(base_directory);
@@ -476,6 +526,7 @@ fn main() {
             export_diagnostics,
             background_processes,
             studio::studio_action,
+            studio::register_turing,
             packages::package_action,
             catalog::catalog,
             components::components,
@@ -516,6 +567,8 @@ fn main() {
             check_update,
             install_update,
             open_link,
+            open_mod_source,
+            open_backup_folder,
             reveal_directory,
             data_directory,
         ])
@@ -587,4 +640,21 @@ fn visual_snapshot() {
         serde_json::to_vec(&snapshot).unwrap(),
     )
     .unwrap();
+}
+
+#[cfg(test)]
+mod mod_source_tests {
+    use super::mod_source_url;
+
+    #[test]
+    fn mod_source_links_are_limited_to_github_repository_paths() {
+        assert_eq!(
+            mod_source_url("https://github.com/example/project.git").unwrap(),
+            "https://github.com/example/project"
+        );
+        assert!(mod_source_url("https://example.com/a/b").is_err());
+        assert!(mod_source_url("example/../project").is_err());
+        assert!(mod_source_url("example/project?download=1").is_err());
+        assert!(mod_source_url("example/project/subpath").is_err());
+    }
 }

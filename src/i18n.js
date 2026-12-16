@@ -1,6 +1,18 @@
 // Interface language. Portuguese strings are the source; English is looked up by exact text.
 // Strings without an entry stay in Portuguese, so a missing translation never hides content.
 const english = {
+  "Mods": "Mods", "Descubra projetos comunitários e guarde referências na sua lista.": "Discover community projects and save references to your list.",
+  "Descobrir mods": "Discover mods", "Projetos referenciados pelo PortWatch, organizados para consulta. Abra a página do autor para ver código, dependências, licença, versões e instruções atualizadas.": "PortWatch project references, organized for browsing. Open the author's page for source, dependencies, license, versions and current instructions.",
+  "O H-Unit não baixa nem injeta mods nesta versão. A compatibilidade varia por port e versão; confirme no projeto e no PortWatch antes de instalar manualmente.": "H-Unit does not download or inject mods in this version. Compatibility varies by port and version; check the project and PortWatch before installing manually.",
+  "Abrir catálogo completo do PortWatch": "Open the full PortWatch catalog", "Buscar projeto ou autor": "Search projects or authors", "Buscar mods": "Search mods",
+  "Correções": "Fixes", "Gráficos": "Graphics", "Controles": "Controls", "Interface": "Interface", "Todas": "All", "Minha lista": "My list",
+  "Referência adicionada por você.": "Reference added by you.", "Referência adicionada por você; verifique a origem, os requisitos e a licença.": "Reference added by you; check its source, requirements and license.",
+  "Licença: confira com o autor": "License: check with the author", "Compatibilidade não verificada pelo H-Unit": "Compatibility not verified by H-Unit", "Na sua lista": "In your list",
+  "Adicionar referência": "Add reference", "Adicionar projeto à sua lista": "Add a project to your list", "Salva apenas uma referência ao repositório; não instala nem baixa arquivos.": "Saves only a repository reference; it does not install or download files.",
+  "Nome": "Name", "Repositório GitHub": "GitHub repository", "Nome do projeto": "Project name", "autor/projeto ou URL do GitHub": "owner/project or GitHub URL", "Abrir projeto do autor": "Open author's project", "Consultar PortWatch": "View on PortWatch",
+  "Guardar na minha lista": "Save to my list", "Remover da lista": "Remove from list", "Projeto salvo na sua lista.": "Project saved to your list.", "Referência adicionada à sua lista.": "Reference added to your list.", "Esse projeto já está na sua lista.": "This project is already in your list.",
+  "Nenhum projeto corresponde à busca.": "No projects match your search.", "Informe um nome e um repositório GitHub no formato autor/projeto.": "Enter a name and a GitHub repository in owner/project format.",
+ "Pasta dos saves":"Save location", "Pasta dos backups":"Backup folder", "Backup dos saves":"Save backups", "Novo backup":"New backup", "Detalhes da cópia":"Backup details", "Antes de restaurar, o launcher guarda o progresso atual.":"The launcher backs up current progress before restoring.", "Outros projetos":"Other projects", "Feche o jogo antes de restaurar ou criar uma cópia.":"Close the game before restoring or backing up.",
   "Início": "Home", "Biblioteca": "Library", "Builds e componentes": "Builds and components", "Configurações gráficas": "Graphics settings",
   "Presets": "Presets", "Análise por IA": "AI analysis", "Saves": "Saves", "Otimização": "Optimization", "Desempenho": "Performance",
   "Diagnóstico": "Diagnostics", "Configurações": "Settings", "Comunidade no Discord": "Discord community",

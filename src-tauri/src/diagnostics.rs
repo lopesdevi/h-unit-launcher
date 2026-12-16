@@ -42,6 +42,7 @@ pub struct ExitDiagnosis {
 }
 
 pub const links: &[(&str, &str)] = &[
+    ("portwatch_mods", "https://portwatch-vi.xyz/mods/"),
     (
         "visual_runtime_x64",
         "https://aka.ms/vs/17/release/vc_redist.x64.exe",
@@ -63,6 +64,15 @@ pub const links: &[(&str, &str)] = &[
         "intel_drivers",
         "https://www.intel.com/content/www/us/en/download-center/home.html",
     ),
+    (
+        "victory-turing",
+        "https://github.com/AirKyzzZ/VIctory-Turing",
+    ),
+    (
+        "xmem-linux",
+        "https://git.gtahub.st/github/DekompileDisDih--larp-xmem",
+    ),
+    ("sixmoon-upstream", "https://github.com/srmooon/sixmoon5"),
     ("discord", "https://discord.gg/MdR9PNvuzJ"),
     ("repository", "https://github.com/lopesdevi/h-unit-launcher"),
     (

@@ -3,7 +3,7 @@
 //
 //   node scripts/catalog.mjs                       structure only
 //   node scripts/catalog.mjs --check-downloads     hash PresentMon/save packages, compare component
-//                                                  digests with the GitHub API and ZIP listings
+//                                                  digests with release bytes and ZIP listings
 //   node scripts/catalog.mjs --sign                write publish/catalog.json (needs CATALOG_PRIVATE_PEM)
 //   node scripts/catalog.mjs --verify-envelope F   verify a signed envelope with HUNIT_CATALOG_KEY
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
@@ -11,6 +11,11 @@ import { sign, verify, createPrivateKey, createPublicKey, createHash } from "nod
 import assert from "node:assert/strict";
 import { list_remote_zip } from "./zip-remote.mjs";
 
+function origin(c) {
+  if(["larpcity","larpcity-amd","larpcity-arc"].includes(c.id) && c.source==="larpcity/larp")return "https://git.larpcity.xyz/larpcity/larp";
+  if(c.id==="sixmoon" && c.source==="SrMoon/sixmoon")return "https://git.sixmoon.org/SrMoon/sixmoon";
+  return "https://github.com/"+c.source;
+}
 const hex64 = /^[a-f0-9]{64}$/;
 const arts = ["engine", "station", "summit", "city", "archive", "memory", "gpu"];
 
@@ -52,12 +57,12 @@ export function check_catalog(bytes) {
   assert.equal(new Set(components.map((c) => c.id)).size, components.length);
   for (const c of components) {
     assert.match(c.source, /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/);
-    assert(["vodka", "vodka-rdna", "larpcity", "larp-amd", "minixs", "clancy"].includes(c.adapter), c.adapter);
+    assert(["vodka", "vodka-rdna", "larpcity", "larp-amd", "minixs", "clancy", "oldwolf", "sixmoon", "sixmoon-classic"].includes(c.adapter), c.adapter);
     for (const id of [...c.dependencies, ...c.optional_dependencies]) assert(dependency_ids.has(id), id);
     assert(c.releases.length > 0 && c.releases.length <= 12, `${c.id} releases`);
     for (const r of c.releases) {
-      assert.equal(r.url, `https://github.com/${c.source}/releases/download/${r.tag}/${r.asset}`);
-      assert.equal(r.changelog, `https://github.com/${c.source}/releases/tag/${r.tag}`);
+      assert.equal(r.url, `${origin(c)}/releases/download/${r.tag}/${r.asset}`);
+      assert.equal(r.changelog, `${origin(c)}/releases/tag/${r.tag}`);
       assert(hex64.test(r.sha256) && Number.isSafeInteger(r.bytes) && r.bytes > 0);
       assert(["zip", "exe"].includes(r.format) && ["stable", "prerelease"].includes(r.channel));
       assert(r.executable.toLowerCase().endsWith(".exe") && !r.executable.includes(".."));
@@ -69,10 +74,13 @@ export function check_catalog(bytes) {
 }
 
 async function sha256_of(url, limit) {
-  const response = await fetch(url, { redirect: "manual", signal: AbortSignal.timeout(15000) });
+  const response = await fetch(url, { redirect: "manual", signal: AbortSignal.timeout(180000) });
+  let asset=response;
+  if(!response.ok){
   const link = new URL(response.headers.get("location"));
   assert(link.protocol === "https:" && ["release-assets.githubusercontent.com", "objects.githubusercontent.com"].includes(link.host));
-  const asset = await fetch(link, { redirect: "error", signal: AbortSignal.timeout(90000) });
+  asset = await fetch(link, { redirect: "error", signal: AbortSignal.timeout(90000) });
+  }
   assert(asset.ok);
   const digest = createHash("sha256");
   let size = 0;
@@ -86,14 +94,11 @@ async function check_origins(catalog) {
     assert.equal(size, p.bytes);
     assert.equal(sha256, p.sha256, p.id);
   }
-  const headers = { accept: "application/vnd.github+json", ...(process.env.GITHUB_TOKEN ? { authorization: `Bearer ${process.env.GITHUB_TOKEN}` } : {}) };
   for (const c of catalog.components) {
     for (const r of c.releases) {
-      const release = await (await fetch(`https://api.github.com/repos/${c.source}/releases/tags/${encodeURIComponent(r.tag)}`, { headers })).json();
-      const asset = release.assets?.find((a) => a.name === r.asset);
-      assert(asset, `${c.id} ${r.tag}: asset missing upstream`);
-      assert.equal(asset.digest, `sha256:${r.sha256}`, `${c.id} ${r.tag}: digest changed upstream`);
-      assert.equal(asset.size, r.bytes);
+      const download = await sha256_of(r.url, r.bytes);
+      assert.equal(download.size, r.bytes, `${c.id} ${r.tag}: bytes`);
+      assert.equal(download.sha256, r.sha256, `${c.id} ${r.tag}: SHA-256`);
       if (r.format === "zip") {
         const listing = await list_remote_zip(r.url);
         assert.equal(listing.entries.length, r.entries, `${c.id} ${r.tag}: entries`);

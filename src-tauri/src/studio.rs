@@ -147,6 +147,86 @@ fn source(game: &GameEntry) -> PathBuf {
     directory.join("dxvk.conf")
 }
 
+// Turing publishes source only. Register a user-selected build as a standalone
+// library entry. Never download, compile or execute third-party setup scripts.
+#[tauri::command(async)]
+pub fn register_turing(
+    state: State<StateManager>,
+    program: String,
+    title: String,
+) -> Result<GameEntry, String> {
+    let hw = state.hardware();
+    let gpu = hw.primary_gpu.as_ref().ok_or("GPU não detectada.")?;
+    if gpu.vendor != crate::hardware::GpuVendor::Nvidia || gpu.integrated {
+        return Err("Este perfil é destinado a uma GPU NVIDIA dedicada.".into());
+    }
+    let mut entry = crate::library::entry_from_executable(&program)?;
+    let build = Build::inspect(program.clone(), entry.working_directory.clone())?;
+    if !Path::new(&program)
+        .file_name()
+        .is_some_and(|n| n.eq_ignore_ascii_case("victory.exe"))
+        || build.architecture != "x64"
+    {
+        return Err("Selecione victory.exe x64 compilado a partir do VIctory-Turing.".into());
+    }
+    if !Path::new(&title).is_absolute()
+        || !Path::new(&title).is_file()
+        || !title.to_lowercase().ends_with(".exe")
+        || title.eq_ignore_ascii_case(&program)
+        || title.contains('"')
+    {
+        return Err("Escolha um executável de jogo diferente do runtime.".into());
+    }
+    let runtime = crate::advisor::analyze_locally(&hw, &[]);
+    entry.name = "VIctory-Turing · Local".into();
+    let profile = &mut entry.profiles[0];
+    profile.name = format!("Turing · {}", runtime.console_profile);
+    profile.arguments = turing_args(&title, &runtime.console_profile);
+    if gpu.vram_mb <= 6144 && hw.memory.total_mb <= 24576 {
+        for (name, value) in [
+            ("VICTORY_TEXTURE_BUDGET_MB", "1500"),
+            ("VICTORY_WINDOW_KB", "64"),
+            ("VICTORY_CARD_BUFFERS_MB", "1400"),
+        ] {
+            profile
+                .environment
+                .push(crate::library::EnvironmentVariable {
+                    name: name.into(),
+                    value: value.into(),
+                });
+        }
+    }
+    crate::library::validate_entry(&entry)?;
+    state.update(|db| {
+        if db
+            .games
+            .iter()
+            .any(|g| g.executable.eq_ignore_ascii_case(&program))
+        {
+            return Err("Este executável já está na biblioteca.".into());
+        }
+        db.studios
+            .entry(entry.id.clone())
+            .or_default()
+            .builds
+            .push(build);
+        db.games.push(entry.clone());
+        Ok(entry)
+    })
+}
+fn turing_args(title: &str, console: &str) -> String {
+    format!("run \"{title}\" --console {console} --execute")
+}
+
+#[test]
+fn turing_title_is_one_argument() {
+    let title = r"C:\Games with spaces\title.exe";
+    assert_eq!(
+        crate::library::split_arguments(&turing_args(title, "series-s")),
+        ["run", title, "--console", "series-s", "--execute"]
+    );
+}
+
 pub fn prepare(state: &StateManager, game: &GameEntry) -> Result<Option<PathBuf>, String> {
     let snapshot = state.snapshot();
     let Some(studio) = snapshot.studios.get(&game.id) else {

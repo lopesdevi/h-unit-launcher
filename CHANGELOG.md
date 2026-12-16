@@ -1,5 +1,21 @@
 # H-Unit Launcher
 
+## 0.6.4 • 16/12/2026
+
+- Menu lateral organizado por Jogar, Configurar e Sistema, com nova aba Mods e referências aos projetos comunitários do PortWatch.
+- A atualização automática também atende ports cujo catálogo só disponibiliza pré-lançamentos; os binários continuam verificados pelo SHA-256 do catálogo assinado.
+- Catálogo v10 sincroniza releases do GitHub, LarpCity e Sixmoon 5 sem credenciais. Valida manifestos oficiais do LarpCity e calcula SHA-256 dos ZIPs do Sixmoon durante o download para validar a distribuição assinada.
+- Referências de mods são adicionadas localmente e abertas no GitHub do autor. O launcher não baixa nem injeta código de terceiros.
+
+## 0.6.3 • 16/12/2026
+
+- Catálogo local v8 removeu MiniXS e Larp AMD indisponíveis. LarpCity migrou ao forge próprio, com estável e RC verificadas no checksum do autor.
+- Sixmoon portátil e canal clássico, e OldWolf RX 580 foram adicionados e instalados numa pasta temporária para validação.
+- VIctory-Turing permite vincular uma compilação NVIDIA local por SHA-256.
+- Orientador ajustado para GPUs potentes, respostas antigas da IA e parâmetros compatíveis com cada runtime.
+- Saves reorganizados, com criação e restauração desativadas enquanto o jogo está aberto.
+- Janela inicial e captura de GPU melhoradas.
+
 ## 0.6.2 • 14/12/2026
 
 - Console: a saída completa da camada aparece no launcher em tempo real, com filtro de erros e avisos, busca e um arquivo de log por sessão (as 30 últimas ficam guardadas). A camada não abre mais uma janela de console própria.

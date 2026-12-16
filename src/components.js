@@ -18,7 +18,7 @@ async function load_components() {
     runtime.inventory = null;
     toast(error, "error");
   }
-  if (["builds", "graphics", "home"].includes(state.view)) render();
+  if (["builds", "graphics", "home", "library"].includes(state.view)) render();
   else if (state.overview) {
     build_rail();
     render_inspector();
@@ -42,7 +42,7 @@ function resources_text(resources) {
 async function component_action(component, action, version = null, path = null) {
   const release = component.releases.find((item) => item.version === version) ?? component.releases.find((item) => item.channel === "stable") ?? component.releases[0];
   const questions = {
-    install: `Baixar ${component.name} ${release.version} (${bytes_text(release.bytes)}) de github.com/${component.source}?\n\nO arquivo só é extraído se o SHA-256 bater com o catálogo. Nada é executado até você iniciar um jogo.`,
+    install: `Baixar ${component.name} ${release.version} (${bytes_text(release.bytes)}) de ${new URL(component.releases[0].url).host}/${component.source}?\n\nO arquivo só é extraído se o SHA-256 bater com o catálogo. Nada é executado até você iniciar um jogo.`,
     update: `Instalar a versão mais recente de ${component.name}? A versão atual fica guardada para voltar com Rollback.`,
     remove: `Remover ${component.name} ${version}? Configurações gravadas dentro desta pasta também saem. Saves e caches fora dela continuam.`,
     rollback: `Voltar ${component.name} para a versão instalada anterior?`,
@@ -160,7 +160,7 @@ function component_card(component, compatibility, inventory) {
 
   return card(
     h("span", { class: "title-line" }, component.name, h("span", { class: `badge ${status_kind}` }, status_text), recommended && h("span", { class: "badge brand" }, "Recomendado para este PC")),
-    `${component.developer} · ${component.license} · github.com/${component.source}${component.based_on ? ` · derivado de ${component.based_on}` : ""}`,
+    `${component.developer} · ${component.license} · ${new URL(component.releases[0].url).host}/${component.source}${component.based_on ? ` · derivado de ${component.based_on}` : ""}`,
     h(
       "div",
       { class: "stack" },
@@ -170,7 +170,7 @@ function component_card(component, compatibility, inventory) {
         { class: "tags" },
         ["nvidia", "amd", "intel"].map((vendor) => h("span", { class: `badge ${component.vendors[vendor] === "tested" ? "good" : component.vendors[vendor] === "unsupported" ? "bad" : ""}` }, `${labels.vendor[vendor]}: ${vendor_labels[component.vendors[vendor]]}`)),
         h("span", { class: "badge" }, component.stability === "stable" ? "Estável" : component.stability === "prerelease" ? "Pré-lançamento" : "Experimental"),
-        h("span", { class: "badge" }, `Atualizado em ${latest.published}`),
+        h("span", { class: `badge ${latest.channel === "stable" ? "" : "warn"}` }, `${latest.channel === "stable" ? "Versão estável" : "Sem versão estável · pré-lançamento"} · ${latest.published}`),
       ),
       sheet([
         ["Requisitos mínimos", resources_text(component.minimum)],
@@ -250,11 +250,12 @@ function render_components() {
   const head = h(
     "div",
     { class: "head" },
-    h("div", {}, h("h1", {}, "Builds e componentes"), h("p", { class: "lead" }, "Camadas de compatibilidade publicadas pelos próprios autores no GitHub. Cada download é conferido por SHA-256 antes de extrair.")),
+    h("div", {}, h("h1", {}, "Builds e componentes"), h("p", { class: "lead" }, "Camadas de compatibilidade para Windows. Cada download é conferido por SHA-256 antes de extrair.")),
     h("div", { class: "head-actions" }, button("Atualizar catálogo", refresh_catalog, { icon: "refresh", disabled: runtime.pending })),
   );
   if (!inventory) return [head, h("progress", { "aria-label": "Carregando catálogo" })];
-  const ordered = inventory.compatibility.map((item) => [inventory.components.find((component) => component.id === item.component), item]).filter(([component]) => component);
+  const ordered = inventory.compatibility.map((item) => [inventory.components.find((component) => component.id === item.component), item]).filter(([component]) => component)
+    .sort(([left], [right]) => Number(right.id === state.selected_component) - Number(left.id === state.selected_component));
   return [
     head,
     h(
@@ -262,6 +263,10 @@ function render_components() {
       { class: "stack" },
       hardware_strip(),
       ordered.length ? ordered.map(([component, compatibility]) => component_card(component, compatibility, inventory)) : card("Catálogo", null, h("p", { class: "muted" }, "Nenhum componente autorizado neste catálogo.")),
+      card("VIctory-Turing · NVIDIA", "Importe uma compilação local de confiança. O launcher cria um perfil separado na biblioteca, registra o SHA-256 do runtime e configura o modelo de console para sua GPU.",
+        button("Vincular victory.exe",register_turing,{icon:"folder",disabled:runtime.pending})),
+      card("Outros projetos", "Consulte o código e a documentação dos autores. O VIctory-Turing não publicou binários e o LARP-XMem é para Linux. O instalador Sixmoon 5 corresponde ao canal portátil acima.",
+        h("div",{class:"row-actions"},[["victory-turing","VIctory-Turing"],["xmem-linux","LARP-XMem · Linux"],["sixmoon-upstream","Sixmoon 5 · GitHub"]].map(([key,label])=>button(label,()=>call("open_link",{key}),{size:"small"})))),
       history_card(inventory),
       card("Builds locais do jogo", "Registre executáveis do jogo que você já tem, confira o SHA-256 e alterne entre versões.", h("div", { class: "row-actions" }, button("Gerenciar builds locais", () => navigate("local-builds")), button("Configurações gráficas", () => navigate("graphics"), { kind: "ghost" }))),
       packagePanel(),
@@ -270,6 +275,18 @@ function render_components() {
   ];
 }
 
+async function register_turing(){
+  const pick=title=>dialog.open({title,multiple:false,filters:[{name:"Windows",extensions:["exe"]}]});
+  const program=await pick("Selecione o victory.exe compilado do VIctory-Turing");
+  if(!program)return;
+  const title=await pick("Agora selecione o executável do jogo");
+  if(!title)return;
+  if(!await dialog.ask("O projeto não fornece um hash oficial desta compilação. Registre apenas um arquivo de confiança.\n\n"+program+"\n"+title,{title:"VIctory-Turing"}))return;
+  const entry=await call("register_turing",{program,title});
+  state.overview.games.push(entry);
+  state.game_tab="profiles";
+  await open_game(entry.id);
+}
 async function refresh_catalog() {
   try {
     desk.catalog = await call("catalog", { refresh: true });

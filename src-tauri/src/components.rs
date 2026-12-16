@@ -232,6 +232,16 @@ fn relative_ok(path: &str) -> bool {
         && path.to_ascii_lowercase().ends_with(".exe")
 }
 
+fn project(c: &Component) -> String {
+    match (c.id.as_str(), c.source.as_str()) {
+        ("larpcity" | "larpcity-amd" | "larpcity-arc", "larpcity/larp") => {
+            "https://git.larpcity.xyz/larpcity/larp".into()
+        }
+        ("sixmoon", "SrMoon/sixmoon") => "https://git.sixmoon.org/SrMoon/sixmoon".into(),
+        _ => format!("https://github.com/{}", c.source),
+    }
+}
+
 fn source_ok(source: &str) -> bool {
     let Some((owner, repo)) = source.split_once('/') else {
         return false;
@@ -327,10 +337,7 @@ pub fn validate(list: &[Component], dependencies: &[Dependency]) -> Result<(), S
         }
         let mut versions = std::collections::HashSet::new();
         for r in &c.releases {
-            let url = format!(
-                "https://github.com/{}/releases/download/{}/{}",
-                c.source, r.tag, r.asset
-            );
+            let url = format!("{}/releases/download/{}/{}", project(c), r.tag, r.asset);
             let ok = token(&r.version, 48)
                 && versions.insert(r.version.clone())
                 && token(&r.tag, 64)
@@ -341,7 +348,7 @@ pub fn validate(list: &[Component], dependencies: &[Dependency]) -> Result<(), S
                 && matches!(r.channel.as_str(), "stable" | "prerelease")
                 && date_ok(&r.published)
                 && relative_ok(&r.executable)
-                && r.changelog == format!("https://github.com/{}/releases/tag/{}", c.source, r.tag)
+                && r.changelog == format!("{}/releases/tag/{}", project(c), r.tag)
                 && match r.format.as_str() {
                     "zip" => {
                         r.asset.to_ascii_lowercase().ends_with(".zip")
@@ -785,6 +792,8 @@ fn redirect_policy() -> reqwest::redirect::Policy {
                 url.host_str(),
                 Some(
                     "github.com"
+                        | "git.larpcity.xyz"
+                        | "git.sixmoon.org"
                         | "release-assets.githubusercontent.com"
                         | "objects.githubusercontent.com"
                         | "raw.githubusercontent.com"
@@ -1499,7 +1508,7 @@ pub async fn open_component_link(
     let c = find(&catalog.components, &id)?;
     let url = match version {
         Some(v) => release(c, Some(&v))?.changelog.clone(),
-        None => format!("https://github.com/{}", c.source),
+        None => project(c),
     };
     crate::process::run_hidden("rundll32.exe", &["url.dll,FileProtocolHandler", &url]).map(|_| ())
 }
@@ -1732,6 +1741,42 @@ mod tests {
     /// downloaded is executed.
     #[test]
     #[ignore = "downloads release assets from GitHub and nuget.org"]
+    fn real_port_archives() {
+        let folder = PathBuf::from(std::env::var_os("HUNIT_PORT_ARCHIVES").unwrap());
+        let base = std::env::temp_dir().join(new_identifier());
+        fs::create_dir(&base).unwrap();
+        let state = StateManager::new(base.clone());
+        let catalog = crate::catalog::embedded().unwrap();
+        let mut count = 0;
+        for c in &catalog.components {
+            if !matches!(
+                c.adapter.as_str(),
+                "larpcity" | "oldwolf" | "sixmoon" | "sixmoon-classic"
+            ) {
+                continue;
+            }
+            for r in &c.releases {
+                let path = folder.join(&r.asset);
+                tauri::async_runtime::block_on(install(
+                    None,
+                    &state,
+                    &catalog.components,
+                    &c.id,
+                    Some(&r.version),
+                    Some(&path),
+                ))
+                .unwrap_or_else(|e| panic!("{}: {e}", r.asset));
+                assert!(verify(&base, c, &r.version).unwrap().ok);
+                println!("verified {}", r.asset);
+                count += 1;
+            }
+        }
+        fs::remove_dir_all(base).unwrap();
+        assert!(count >= 6);
+    }
+
+    #[test]
+    #[ignore = "network and temporary install"]
     fn real_component_install() {
         let base = std::env::temp_dir().join(format!("hunit-components-{}", new_identifier()));
         fs::create_dir_all(&base).unwrap();

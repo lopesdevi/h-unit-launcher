@@ -1,7 +1,7 @@
 {
   "schema": 3,
-  "version": 5,
-  "published": "2026-12-14",
+  "version": 10,
+  "published": "2026-12-16",
   "components": [
     {
       "id": "vodka",
@@ -67,49 +67,49 @@
       "stability": "stable",
       "releases": [
         {
-          "version": "0.7.1",
-          "tag": "v0.7.1",
+          "version": "0.7.6",
+          "tag": "v0.7.6",
           "channel": "stable",
-          "published": "2026-12-14",
+          "published": "2026-12-16",
           "asset": "vodka-win64.zip",
-          "url": "https://github.com/skuza-oss/vodka/releases/download/v0.7.1/vodka-win64.zip",
-          "sha256": "6a71a72e4ff896dda4811592e2cf4f1107b3929305f9e206e0d177a18bf158ff",
-          "bytes": 18398054,
+          "url": "https://github.com/skuza-oss/vodka/releases/download/v0.7.6/vodka-win64.zip",
+          "sha256": "7424562edf1573cb1d5254295c37c36cba9babbf3b1a753a00c5515a9a706b72",
+          "bytes": 20368307,
           "format": "zip",
           "executable": "vodka.exe",
-          "entries": 179,
-          "unpacked_bytes": 50634847,
-          "changelog": "https://github.com/skuza-oss/vodka/releases/tag/v0.7.1"
+          "entries": 195,
+          "unpacked_bytes": 56055107,
+          "changelog": "https://github.com/skuza-oss/vodka/releases/tag/v0.7.6"
         },
         {
-          "version": "0.7.0",
-          "tag": "v0.7.0",
+          "version": "0.7.5",
+          "tag": "v0.7.5",
           "channel": "stable",
-          "published": "2026-12-12",
+          "published": "2026-12-15",
           "asset": "vodka-win64.zip",
-          "url": "https://github.com/skuza-oss/vodka/releases/download/v0.7.0/vodka-win64.zip",
-          "sha256": "5b13c9a6b0df6579185e0d856c015afacced2a65d93d4817838ba18f98880a19",
-          "bytes": 18128079,
+          "url": "https://github.com/skuza-oss/vodka/releases/download/v0.7.5/vodka-win64.zip",
+          "sha256": "7470b853d01d175240aa90221274b3f174489d6c28a905cfe10da053b3536607",
+          "bytes": 20217387,
           "format": "zip",
           "executable": "vodka.exe",
-          "entries": 177,
-          "unpacked_bytes": 49983599,
-          "changelog": "https://github.com/skuza-oss/vodka/releases/tag/v0.7.0"
+          "entries": 195,
+          "unpacked_bytes": 55717104,
+          "changelog": "https://github.com/skuza-oss/vodka/releases/tag/v0.7.5"
         },
         {
-          "version": "0.6.3",
-          "tag": "v0.6.3",
+          "version": "0.7.4",
+          "tag": "v0.7.4",
           "channel": "stable",
-          "published": "2026-12-12",
+          "published": "2026-12-15",
           "asset": "vodka-win64.zip",
-          "url": "https://github.com/skuza-oss/vodka/releases/download/v0.6.3/vodka-win64.zip",
-          "sha256": "648141989cbd35a587e784c62411f35020a91a6a2b477e69dbe3951f2b952786",
-          "bytes": 17717542,
+          "url": "https://github.com/skuza-oss/vodka/releases/download/v0.7.4/vodka-win64.zip",
+          "sha256": "68840b0ab0dfd82e68d96279dc5f6e663bf672932fbd152afbe37ad07d847e4b",
+          "bytes": 20214901,
           "format": "zip",
           "executable": "vodka.exe",
-          "entries": 172,
-          "unpacked_bytes": 48984356,
-          "changelog": "https://github.com/skuza-oss/vodka/releases/tag/v0.6.3"
+          "entries": 195,
+          "unpacked_bytes": 55715113,
+          "changelog": "https://github.com/skuza-oss/vodka/releases/tag/v0.7.4"
         }
       ]
     },
@@ -175,19 +175,19 @@
       "stability": "experimental",
       "releases": [
         {
-          "version": "1.4.1-pre.2",
-          "tag": "v1.4.1-pre.2",
+          "version": "1.4.1-pre.4",
+          "tag": "v1.4.1-pre.4",
           "channel": "prerelease",
-          "published": "2026-12-14",
+          "published": "2026-12-15",
           "asset": "vodka-rdna-win64.zip",
-          "url": "https://github.com/VGLALALA/vodka-rdna/releases/download/v1.4.1-pre.2/vodka-rdna-win64.zip",
-          "sha256": "dd391396a2d8b2aac6350f55e6df63f622066dbdabf1774152ea4aecb6512c3b",
-          "bytes": 12715639,
+          "url": "https://github.com/VGLALALA/vodka-rdna/releases/download/v1.4.1-pre.4/vodka-rdna-win64.zip",
+          "sha256": "320b0e90f8d9c355839b0b4217c5848241608aa85e34d397b5ece59eaab7cdbc",
+          "bytes": 12778878,
           "format": "zip",
           "executable": "vodka.exe",
           "entries": 12,
-          "unpacked_bytes": 43199924,
-          "changelog": "https://github.com/VGLALALA/vodka-rdna/releases/tag/v1.4.1-pre.2"
+          "unpacked_bytes": 43396436,
+          "changelog": "https://github.com/VGLALALA/vodka-rdna/releases/tag/v1.4.1-pre.4"
         },
         {
           "version": "1.4.0",
@@ -277,49 +277,34 @@
       "stability": "stable",
       "releases": [
         {
+          "version": "1.4-rc.1",
+          "tag": "v1.4-rc.1",
+          "channel": "prerelease",
+          "published": "2026-12-14",
+          "asset": "larp-v1.4-rc.1-windows-FULL.zip",
+          "url": "https://git.larpcity.xyz/larpcity/larp/releases/download/v1.4-rc.1/larp-v1.4-rc.1-windows-FULL.zip",
+          "sha256": "17181fa18cb0397fe26d7822078a945e681cdf602f65ddc22a3d59f1656a8e53",
+          "bytes": 138554443,
+          "format": "zip",
+          "executable": "Larp/bin/larp.exe",
+          "entries": 342,
+          "unpacked_bytes": 261327406,
+          "changelog": "https://git.larpcity.xyz/larpcity/larp/releases/tag/v1.4-rc.1"
+        },
+        {
           "version": "1.3.1",
           "tag": "v1.3.1",
           "channel": "stable",
           "published": "2026-12-11",
           "asset": "larp-v1.3.1-windows-FULL.zip",
-          "url": "https://github.com/larpcity/larp/releases/download/v1.3.1/larp-v1.3.1-windows-FULL.zip",
+          "url": "https://git.larpcity.xyz/larpcity/larp/releases/download/v1.3.1/larp-v1.3.1-windows-FULL.zip",
           "sha256": "646510d49837cad8b7efc6adb5b48a7e1abcad36da95a07bee05cde66e6dd7a8",
           "bytes": 133940605,
           "format": "zip",
           "executable": "Larp/bin/larp.exe",
           "entries": 271,
           "unpacked_bytes": 247032353,
-          "changelog": "https://github.com/larpcity/larp/releases/tag/v1.3.1"
-        },
-        {
-          "version": "1.3.1-rc.4",
-          "tag": "v1.3.1-rc.4",
-          "channel": "prerelease",
-          "published": "2026-12-10",
-          "asset": "larp-v1.3.1-rc.4-windows-FULL.zip",
-          "url": "https://github.com/larpcity/larp/releases/download/v1.3.1-rc.4/larp-v1.3.1-rc.4-windows-FULL.zip",
-          "sha256": "472225c05981ab0f7782abb4a5a41bf082a5a736b6d083bebc2f249c25059c6b",
-          "bytes": 133214404,
-          "format": "zip",
-          "executable": "Larp/bin/larp.exe",
-          "entries": 271,
-          "unpacked_bytes": 247023115,
-          "changelog": "https://github.com/larpcity/larp/releases/tag/v1.3.1-rc.4"
-        },
-        {
-          "version": "1.3.0",
-          "tag": "v1.3.0",
-          "channel": "stable",
-          "published": "2026-12-09",
-          "asset": "larp-v1.3.0-windows-FULL.zip",
-          "url": "https://github.com/larpcity/larp/releases/download/v1.3.0/larp-v1.3.0-windows-FULL.zip",
-          "sha256": "4b8e5aa91feb90ff199679624efef402dc9864d11773533fc7d075d734873be7",
-          "bytes": 132928911,
-          "format": "zip",
-          "executable": "Larp/bin/larp.exe",
-          "entries": 268,
-          "unpacked_bytes": 246185092,
-          "changelog": "https://github.com/larpcity/larp/releases/tag/v1.3.0"
+          "changelog": "https://git.larpcity.xyz/larpcity/larp/releases/tag/v1.3.1"
         }
       ]
     },
@@ -377,49 +362,34 @@
       "stability": "experimental",
       "releases": [
         {
+          "version": "1.4-rc.1",
+          "tag": "v1.4-rc.1",
+          "channel": "prerelease",
+          "published": "2026-12-14",
+          "asset": "larp-v1.4-amd-rc.1-windows-amd-FULL.zip",
+          "url": "https://git.larpcity.xyz/larpcity/larp/releases/download/v1.4-rc.1/larp-v1.4-amd-rc.1-windows-amd-FULL.zip",
+          "sha256": "a227724d3f138e346609ee0232d626884b0eb75c1d921f90021c87fe828c1714",
+          "bytes": 138555438,
+          "format": "zip",
+          "executable": "Larp/bin/larp.exe",
+          "entries": 342,
+          "unpacked_bytes": 261330564,
+          "changelog": "https://git.larpcity.xyz/larpcity/larp/releases/tag/v1.4-rc.1"
+        },
+        {
           "version": "1.3.1",
           "tag": "v1.3.1",
           "channel": "stable",
           "published": "2026-12-11",
           "asset": "larp-v1.3.1-amd-windows-amd-FULL.zip",
-          "url": "https://github.com/larpcity/larp/releases/download/v1.3.1/larp-v1.3.1-amd-windows-amd-FULL.zip",
+          "url": "https://git.larpcity.xyz/larpcity/larp/releases/download/v1.3.1/larp-v1.3.1-amd-windows-amd-FULL.zip",
           "sha256": "cc0a6fc2a5e7551d432a38a36b60c4f24f2aca9f9630ce2b7064aab55f50fa50",
           "bytes": 134476888,
           "format": "zip",
           "executable": "Larp/bin/larp.exe",
           "entries": 275,
           "unpacked_bytes": 249063818,
-          "changelog": "https://github.com/larpcity/larp/releases/tag/v1.3.1"
-        },
-        {
-          "version": "1.3.1-amd-rc.4",
-          "tag": "v1.3.1-amd-rc.4",
-          "channel": "prerelease",
-          "published": "2026-12-10",
-          "asset": "larp-v1.3.1-amd-rc.4-windows-amd-FULL.zip",
-          "url": "https://github.com/larpcity/larp/releases/download/v1.3.1-amd-rc.4/larp-v1.3.1-amd-rc.4-windows-amd-FULL.zip",
-          "sha256": "5453b8e75df84b4e25277dea33fd084bf4bb545e7c658f2edbdef4ae75c962cf",
-          "bytes": 133747868,
-          "format": "zip",
-          "executable": "Larp/bin/larp.exe",
-          "entries": 275,
-          "unpacked_bytes": 249050980,
-          "changelog": "https://github.com/larpcity/larp/releases/tag/v1.3.1-amd-rc.4"
-        },
-        {
-          "version": "1.3.0",
-          "tag": "v1.3.0",
-          "channel": "stable",
-          "published": "2026-12-09",
-          "asset": "larp-v1.3.0-amd-windows-amd-FULL.zip",
-          "url": "https://github.com/larpcity/larp/releases/download/v1.3.0/larp-v1.3.0-amd-windows-amd-FULL.zip",
-          "sha256": "e767d83f171e1fbbe5526382f6fc766b973d24fcb01e4c45d59fa1bdea256f73",
-          "bytes": 133425194,
-          "format": "zip",
-          "executable": "Larp/bin/larp.exe",
-          "entries": 272,
-          "unpacked_bytes": 248068530,
-          "changelog": "https://github.com/larpcity/larp/releases/tag/v1.3.0"
+          "changelog": "https://git.larpcity.xyz/larpcity/larp/releases/tag/v1.3.1"
         }
       ]
     },
@@ -475,240 +445,34 @@
       "stability": "experimental",
       "releases": [
         {
+          "version": "1.4-rc.1",
+          "tag": "v1.4-rc.1",
+          "channel": "prerelease",
+          "published": "2026-12-14",
+          "asset": "larp-v1.4-arc-rc.1-windows-arc-FULL.zip",
+          "url": "https://git.larpcity.xyz/larpcity/larp/releases/download/v1.4-rc.1/larp-v1.4-arc-rc.1-windows-arc-FULL.zip",
+          "sha256": "fbc37e3a9b693f3a9eb3fa31756c0bcb56e72ee590c83f1cf0cae47f3094ae76",
+          "bytes": 138554869,
+          "format": "zip",
+          "executable": "Larp/bin/larp.exe",
+          "entries": 342,
+          "unpacked_bytes": 261328824,
+          "changelog": "https://git.larpcity.xyz/larpcity/larp/releases/tag/v1.4-rc.1"
+        },
+        {
           "version": "1.3.1",
           "tag": "v1.3.1",
           "channel": "stable",
           "published": "2026-12-11",
           "asset": "larp-v1.3.1-arc-windows-arc-FULL.zip",
-          "url": "https://github.com/larpcity/larp/releases/download/v1.3.1/larp-v1.3.1-arc-windows-arc-FULL.zip",
+          "url": "https://git.larpcity.xyz/larpcity/larp/releases/download/v1.3.1/larp-v1.3.1-arc-windows-arc-FULL.zip",
           "sha256": "165a771190c5693ceb1f7d63743f861cf1ee8e04ffa4935ebc94bc4f14e17e2b",
           "bytes": 135903790,
           "format": "zip",
           "executable": "Larp/bin/larp.exe",
           "entries": 319,
           "unpacked_bytes": 250939065,
-          "changelog": "https://github.com/larpcity/larp/releases/tag/v1.3.1"
-        },
-        {
-          "version": "1.3.1-arc-rc.4",
-          "tag": "v1.3.1-arc-rc.4",
-          "channel": "prerelease",
-          "published": "2026-12-10",
-          "asset": "larp-v1.3.1-arc-rc.4-windows-arc-FULL.zip",
-          "url": "https://github.com/larpcity/larp/releases/download/v1.3.1-arc-rc.4/larp-v1.3.1-arc-rc.4-windows-arc-FULL.zip",
-          "sha256": "5d680f5f4a721dfad7878c89ca231d77fe0c39a73bf27173dde4f55c142cf65c",
-          "bytes": 135174557,
-          "format": "zip",
-          "executable": "Larp/bin/larp.exe",
-          "entries": 319,
-          "unpacked_bytes": 250929299,
-          "changelog": "https://github.com/larpcity/larp/releases/tag/v1.3.1-arc-rc.4"
-        }
-      ]
-    },
-    {
-      "id": "larp-amd",
-      "name": "Larp AMD",
-      "developer": "iceboerg00",
-      "source": "iceboerg00/larp-amd",
-      "license": "GPL-3.0-or-later",
-      "description": "Fork do LarpCity focado em Radeon RX 6000, 7000 e 9000. Inclui Agility SDK, DLSS, FSR e SDL3 na pasta bin.",
-      "adapter": "larp-amd",
-      "based_on": "larpcity/larp",
-      "dependencies": [],
-      "optional_dependencies": [],
-      "vendors": {
-        "nvidia": "experimental",
-        "amd": "tested",
-        "intel": "experimental"
-      },
-      "requirements": {
-        "os_build": 10240,
-        "feature_level": "12_0",
-        "shader_model": "6.6",
-        "resource_binding_tier": 0,
-        "enhanced_barriers": false,
-        "wave32": false,
-        "mesh_shaders": "required",
-        "raytracing": "required",
-        "avx2": false,
-        "x86_64_v3": false
-      },
-      "minimum": {
-        "vram_mb": 6144,
-        "ram_mb": null,
-        "note": "Guia antigo lista 6 GB com stream_budget 1500; README atual cita 8 GB."
-      },
-      "recommended": {
-        "vram_mb": 12288,
-        "ram_mb": null,
-        "note": "Series X a partir de 12 GB. Precisa de cerca de 25 GB entre RAM e paginação."
-      },
-      "usage": {
-        "vram_mb": null,
-        "ram_mb": null,
-        "note": "Não medido pelo launcher."
-      },
-      "features": [
-        "Anti-Lag 2 (antilag2) e ajustes para Radeon",
-        "Frame Generation até 6x"
-      ],
-      "known_issues": [
-        "FSR Frame Generation pode engasgar com o Anti-Lag global do Adrenalin ligado.",
-        "O próprio launcher do projeto limpa variáveis LARP_* definidas à mão."
-      ],
-      "stability": "stable",
-      "releases": [
-        {
-          "version": "amd-4.7.3",
-          "tag": "amd-4.7.3",
-          "channel": "stable",
-          "published": "2026-12-13",
-          "asset": "larp-amd-4.7.3.zip",
-          "url": "https://github.com/iceboerg00/larp-amd/releases/download/amd-4.7.3/larp-amd-4.7.3.zip",
-          "sha256": "37cf0273d5cd5eafaaea2547756636b1fe6449d5000b39c9d4401b3813176d85",
-          "bytes": 128635730,
-          "format": "zip",
-          "executable": "bin/larp.exe",
-          "entries": 185,
-          "unpacked_bytes": 249576803,
-          "changelog": "https://github.com/iceboerg00/larp-amd/releases/tag/amd-4.7.3"
-        },
-        {
-          "version": "amd-4.7.2",
-          "tag": "amd-4.7.2",
-          "channel": "stable",
-          "published": "2026-12-12",
-          "asset": "larp-amd-4.7.2.zip",
-          "url": "https://github.com/iceboerg00/larp-amd/releases/download/amd-4.7.2/larp-amd-4.7.2.zip",
-          "sha256": "e1cae645f45c6a446f11ef8c1abf4332b454d019090fb4bd35cb2dea05329757",
-          "bytes": 128634116,
-          "format": "zip",
-          "executable": "bin/larp.exe",
-          "entries": 185,
-          "unpacked_bytes": 249574706,
-          "changelog": "https://github.com/iceboerg00/larp-amd/releases/tag/amd-4.7.2"
-        },
-        {
-          "version": "amd-4.7.1",
-          "tag": "amd-4.7.1",
-          "channel": "stable",
-          "published": "2026-12-12",
-          "asset": "larp-amd-4.7.1.zip",
-          "url": "https://github.com/iceboerg00/larp-amd/releases/download/amd-4.7.1/larp-amd-4.7.1.zip",
-          "sha256": "6ac81aebfdd9c121ecc73f4a149df2395d6a1db676d141f9039269051c5b6556",
-          "bytes": 128633730,
-          "format": "zip",
-          "executable": "bin/larp.exe",
-          "entries": 185,
-          "unpacked_bytes": 249573054,
-          "changelog": "https://github.com/iceboerg00/larp-amd/releases/tag/amd-4.7.1"
-        }
-      ]
-    },
-    {
-      "id": "minixs",
-      "name": "MiniXS",
-      "developer": "Androtim",
-      "source": "Androtim/MiniXS",
-      "license": "GPL-3.0-or-later",
-      "description": "Runtime de compatibilidade focado no menor uso de RAM e VRAM, em executável único com shaders embutidos e CRT estático.",
-      "adapter": "minixs",
-      "based_on": "larpcity/larp",
-      "dependencies": [
-        "d3d12-agility"
-      ],
-      "optional_dependencies": [
-        "fsr",
-        "dlss"
-      ],
-      "vendors": {
-        "nvidia": "experimental",
-        "amd": "experimental",
-        "intel": "unverified"
-      },
-      "requirements": {
-        "os_build": 10240,
-        "feature_level": "12_0",
-        "shader_model": "6.6",
-        "resource_binding_tier": 0,
-        "enhanced_barriers": false,
-        "wave32": false,
-        "mesh_shaders": "recommended",
-        "raytracing": "optional",
-        "avx2": false,
-        "x86_64_v3": false
-      },
-      "minimum": {
-        "vram_mb": 6144,
-        "ram_mb": null,
-        "note": "Tabela oficial: 6 GB com Series S e stream budget 1500."
-      },
-      "recommended": {
-        "vram_mb": 16384,
-        "ram_mb": null,
-        "note": "Series X a partir de 16 GB."
-      },
-      "usage": {
-        "vram_mb": null,
-        "ram_mb": null,
-        "note": "O projeto declara foco em RAM e VRAM baixas; sem medição comparável no launcher."
-      },
-      "features": [
-        "Executável único, sem dependência do Visual C++ Redistributable",
-        "Ray tracing opcional com fallback ambiente",
-        "Comandos play, run, preload e warm"
-      ],
-      "known_issues": [
-        "Pré-lançamentos marcados pelo autor como não indicados para uso geral.",
-        "Documentação cita victory\\data, mas o código usa larp\\data por padrão."
-      ],
-      "stability": "stable",
-      "releases": [
-        {
-          "version": "2.2.1",
-          "tag": "v2.2.1",
-          "channel": "stable",
-          "published": "2026-12-14",
-          "asset": "MiniXS.exe",
-          "url": "https://github.com/Androtim/MiniXS/releases/download/v2.2.1/MiniXS.exe",
-          "sha256": "4b449af4ed1ec949a95cc10d3236e14208c269f391ff5dd54030f4c98e47e584",
-          "bytes": 34659328,
-          "format": "exe",
-          "executable": "MiniXS.exe",
-          "entries": 1,
-          "unpacked_bytes": 34659328,
-          "changelog": "https://github.com/Androtim/MiniXS/releases/tag/v2.2.1"
-        },
-        {
-          "version": "2.2.0",
-          "tag": "v2.2.0",
-          "channel": "stable",
-          "published": "2026-12-14",
-          "asset": "MiniXS.exe",
-          "url": "https://github.com/Androtim/MiniXS/releases/download/v2.2.0/MiniXS.exe",
-          "sha256": "61a95a84bb7bf442dd74f1bc12eccd26626c82f1df53e1caaaac93c2fad8b760",
-          "bytes": 35654656,
-          "format": "exe",
-          "executable": "MiniXS.exe",
-          "entries": 1,
-          "unpacked_bytes": 35654656,
-          "changelog": "https://github.com/Androtim/MiniXS/releases/tag/v2.2.0"
-        },
-        {
-          "version": "2.2.0-rc.8",
-          "tag": "v2.2.0-rc.8",
-          "channel": "prerelease",
-          "published": "2026-12-13",
-          "asset": "MiniXS.exe",
-          "url": "https://github.com/Androtim/MiniXS/releases/download/v2.2.0-rc.8/MiniXS.exe",
-          "sha256": "74178c7dd9d64fe6e7f69cb542229d8b9485252adfe8fb298976633a03ac1281",
-          "bytes": 35654144,
-          "format": "exe",
-          "executable": "MiniXS.exe",
-          "entries": 1,
-          "unpacked_bytes": 35654144,
-          "changelog": "https://github.com/Androtim/MiniXS/releases/tag/v2.2.0-rc.8"
+          "changelog": "https://git.larpcity.xyz/larpcity/larp/releases/tag/v1.3.1"
         }
       ]
     },
@@ -777,49 +541,348 @@
       "stability": "stable",
       "releases": [
         {
-          "version": "1.8.6",
-          "tag": "v1.8.6",
+          "version": "1.9.2",
+          "tag": "v1.9.2",
           "channel": "stable",
-          "published": "2026-12-14",
-          "asset": "Clancy-1.8.6.zip",
-          "url": "https://github.com/ka1qux/clancy-larp/releases/download/v1.8.6/Clancy-1.8.6.zip",
-          "sha256": "a5bd5e7068ac16283c717169636f5b8ad24aa534cdb9fa613340b01befef626d",
-          "bytes": 24675433,
+          "published": "2026-12-15",
+          "asset": "Clancy-1.9.2.zip",
+          "url": "https://github.com/ka1qux/clancy-larp/releases/download/v1.9.2/Clancy-1.9.2.zip",
+          "sha256": "efdb8a61633b94345a525e07a22fc01e71a6ae5c277696f74889c2906a7623df",
+          "bytes": 25131911,
           "format": "zip",
           "executable": "bin/clancy.exe",
-          "entries": 258,
-          "unpacked_bytes": 50969781,
-          "changelog": "https://github.com/ka1qux/clancy-larp/releases/tag/v1.8.6"
+          "entries": 260,
+          "unpacked_bytes": 52321550,
+          "changelog": "https://github.com/ka1qux/clancy-larp/releases/tag/v1.9.2"
         },
         {
-          "version": "1.8.5",
-          "tag": "v1.8.5",
+          "version": "1.9.1",
+          "tag": "v1.9.1",
           "channel": "stable",
-          "published": "2026-12-14",
-          "asset": "Clancy-1.8.5.zip",
-          "url": "https://github.com/ka1qux/clancy-larp/releases/download/v1.8.5/Clancy-1.8.5.zip",
-          "sha256": "48e86db658b4ce046d30fadc48d9f5db8eae6d4bd4b850f7780df2c45695772e",
-          "bytes": 24546454,
+          "published": "2026-12-15",
+          "asset": "Clancy-1.9.1.zip",
+          "url": "https://github.com/ka1qux/clancy-larp/releases/download/v1.9.1/Clancy-1.9.1.zip",
+          "sha256": "ff9f22e5eda3b284592b7b1e4a3340f60abe3d9fc210063c27c12b8c01d028f0",
+          "bytes": 24892255,
           "format": "zip",
           "executable": "bin/clancy.exe",
-          "entries": 258,
-          "unpacked_bytes": 50921211,
-          "changelog": "https://github.com/ka1qux/clancy-larp/releases/tag/v1.8.5"
+          "entries": 260,
+          "unpacked_bytes": 51669915,
+          "changelog": "https://github.com/ka1qux/clancy-larp/releases/tag/v1.9.1"
         },
         {
-          "version": "1.8.4",
-          "tag": "v1.8.4",
+          "version": "1.9.0",
+          "tag": "v1.9.0",
           "channel": "stable",
-          "published": "2026-12-13",
-          "asset": "Clancy-1.8.4.zip",
-          "url": "https://github.com/ka1qux/clancy-larp/releases/download/v1.8.4/Clancy-1.8.4.zip",
-          "sha256": "03d1aa46a1900105460c88af03ad4275f408f8b324618ec96b6b62edea28ddd0",
-          "bytes": 24173726,
+          "published": "2026-12-14",
+          "asset": "Clancy-1.9.0.zip",
+          "url": "https://github.com/ka1qux/clancy-larp/releases/download/v1.9.0/Clancy-1.9.0.zip",
+          "sha256": "82ca0f3bf86106a4ab14525cd555e64698f98266496219a8ed6856ec637f9509",
+          "bytes": 24725997,
           "format": "zip",
           "executable": "bin/clancy.exe",
-          "entries": 258,
-          "unpacked_bytes": 50046255,
-          "changelog": "https://github.com/ka1qux/clancy-larp/releases/tag/v1.8.4"
+          "entries": 260,
+          "unpacked_bytes": 51416123,
+          "changelog": "https://github.com/ka1qux/clancy-larp/releases/tag/v1.9.0"
+        }
+      ]
+    },
+    {
+      "id": "sixmoon",
+      "name": "Sixmoon 5",
+      "developer": "SrMoon",
+      "source": "SrMoon/sixmoon",
+      "license": "GPL-3.0-or-later",
+      "description": "Pacote Windows do servidor Sixmoon. Usa o executável portátil e prepara os pipelines antes do jogo.",
+      "adapter": "sixmoon",
+      "based_on": null,
+      "dependencies": [],
+      "optional_dependencies": [],
+      "vendors": {
+        "amd": "experimental",
+        "nvidia": "experimental",
+        "intel": "unverified"
+      },
+      "requirements": {
+        "os_build": 10240,
+        "feature_level": "12_0",
+        "shader_model": "6.6",
+        "resource_binding_tier": 0,
+        "enhanced_barriers": true,
+        "wave32": false,
+        "mesh_shaders": "required",
+        "raytracing": "required",
+        "avx2": false,
+        "x86_64_v3": false
+      },
+      "minimum": {
+        "vram_mb": null,
+        "ram_mb": null,
+        "note": "Requisitos conservadores do H-Unit. Confirme a compatibilidade do driver."
+      },
+      "recommended": {
+        "vram_mb": 16384,
+        "ram_mb": 32000,
+        "note": "Perfil sugerido pelo H-Unit para Series X."
+      },
+      "usage": {
+        "vram_mb": null,
+        "ram_mb": null,
+        "note": "Não medido pelo launcher."
+      },
+      "features": [
+        "Preparação de pipelines pelo comando play",
+        "Perfis Series S e X",
+        "Limite de 30 a 120 FPS"
+      ],
+      "known_issues": [
+        "O pacote original inclui extras opcionais. Não habilitados pelo H-Unit. A primeira preparação pode demorar."
+      ],
+      "stability": "experimental",
+      "releases": [
+        {
+          "version": "5.2.0",
+          "tag": "v5.2.0",
+          "channel": "stable",
+          "published": "2026-12-16",
+          "asset": "sixmoon-5.2.0-windows.zip",
+          "url": "https://git.sixmoon.org/SrMoon/sixmoon/releases/download/v5.2.0/sixmoon-5.2.0-windows.zip",
+          "sha256": "db5c28ab0ebe848a3ca5e8ca77ef41890dd31f8594417d47cfd45a6ef6091360",
+          "bytes": 20535452,
+          "format": "zip",
+          "executable": "sixmoon.exe",
+          "entries": 183,
+          "unpacked_bytes": 47795786,
+          "changelog": "https://git.sixmoon.org/SrMoon/sixmoon/releases/tag/v5.2.0"
+        },
+        {
+          "version": "5.1.1",
+          "tag": "v5.1.1",
+          "channel": "stable",
+          "published": "2026-12-16",
+          "asset": "sixmoon-5.1.1-windows.zip",
+          "url": "https://git.sixmoon.org/SrMoon/sixmoon/releases/download/v5.1.1/sixmoon-5.1.1-windows.zip",
+          "sha256": "e333715907b130ed995c05f63d1db0aec86652a1c7d6f695a3cd24d663f6453c",
+          "bytes": 20511476,
+          "format": "zip",
+          "executable": "sixmoon.exe",
+          "entries": 183,
+          "unpacked_bytes": 47725130,
+          "changelog": "https://git.sixmoon.org/SrMoon/sixmoon/releases/tag/v5.1.1"
+        },
+        {
+          "version": "5.1.0",
+          "tag": "v5.1.0",
+          "channel": "stable",
+          "published": "2026-12-16",
+          "asset": "sixmoon-5.1.0-windows.zip",
+          "url": "https://git.sixmoon.org/SrMoon/sixmoon/releases/download/v5.1.0/sixmoon-5.1.0-windows.zip",
+          "sha256": "0cd486968a568ab3978161d1b90250a3b459bebfa32c7c6f05ed3de80a40f3de",
+          "bytes": 20511017,
+          "format": "zip",
+          "executable": "sixmoon.exe",
+          "entries": 183,
+          "unpacked_bytes": 47724106,
+          "changelog": "https://git.sixmoon.org/SrMoon/sixmoon/releases/tag/v5.1.0"
+        }
+      ]
+    },
+    {
+      "id": "sixmoon-classic",
+      "name": "Sixmoon Classic",
+      "developer": "srmooon",
+      "source": "srmooon/sixmoon",
+      "license": "GPL-3.0-or-later",
+      "description": "Canal legado do GitHub. Use para comparar a versão 1.x com a atual.",
+      "adapter": "sixmoon-classic",
+      "based_on": null,
+      "dependencies": [],
+      "optional_dependencies": [],
+      "vendors": {
+        "amd": "experimental",
+        "nvidia": "experimental",
+        "intel": "unverified"
+      },
+      "requirements": {
+        "os_build": 10240,
+        "feature_level": "12_0",
+        "shader_model": "6.6",
+        "resource_binding_tier": 0,
+        "enhanced_barriers": true,
+        "wave32": false,
+        "mesh_shaders": "required",
+        "raytracing": "required",
+        "avx2": false,
+        "x86_64_v3": false
+      },
+      "minimum": {
+        "vram_mb": null,
+        "ram_mb": null,
+        "note": "Requisitos conservadores do H-Unit. Confirme a compatibilidade do driver."
+      },
+      "recommended": {
+        "vram_mb": 16384,
+        "ram_mb": 32000,
+        "note": "Perfil sugerido pelo H-Unit para Series X."
+      },
+      "usage": {
+        "vram_mb": null,
+        "ram_mb": null,
+        "note": "Não medido pelo launcher."
+      },
+      "features": [
+        "Versão anterior 1.x",
+        "Perfis Series S e X"
+      ],
+      "known_issues": [
+        "Suporte limitado aos argumentos de inicialização da série 1.x."
+      ],
+      "stability": "experimental",
+      "releases": [
+        {
+          "version": "1.3.11",
+          "tag": "v1.3.11",
+          "channel": "stable",
+          "published": "2026-12-06",
+          "asset": "sixmoon-1.3.11-windows.zip",
+          "url": "https://github.com/srmooon/sixmoon/releases/download/v1.3.11/sixmoon-1.3.11-windows.zip",
+          "sha256": "6113dfcdfa4fe25e088161133b237cba994f60db8c955527841fd9a9cfbb6d5b",
+          "bytes": 10466511,
+          "format": "zip",
+          "executable": "sixmoon.exe",
+          "entries": 7,
+          "unpacked_bytes": 73708113,
+          "changelog": "https://github.com/srmooon/sixmoon/releases/tag/v1.3.11"
+        },
+        {
+          "version": "1.3.10",
+          "tag": "v1.3.10",
+          "channel": "stable",
+          "published": "2026-12-06",
+          "asset": "sixmoon-1.3.10-windows.zip",
+          "url": "https://github.com/srmooon/sixmoon/releases/download/v1.3.10/sixmoon-1.3.10-windows.zip",
+          "sha256": "cc40e341d4a886470b4cbb48176f8942831463e999298e269e3dfb8a725bf40e",
+          "bytes": 10464081,
+          "format": "zip",
+          "executable": "sixmoon.exe",
+          "entries": 7,
+          "unpacked_bytes": 73701836,
+          "changelog": "https://github.com/srmooon/sixmoon/releases/tag/v1.3.10"
+        },
+        {
+          "version": "1.3.9",
+          "tag": "v1.3.9",
+          "channel": "stable",
+          "published": "2026-12-06",
+          "asset": "sixmoon-1.3.9-windows.zip",
+          "url": "https://github.com/srmooon/sixmoon/releases/download/v1.3.9/sixmoon-1.3.9-windows.zip",
+          "sha256": "ab8ac1a335b96a960f047ef6c65922f4039880f67ff1fcb0f8ce252a896b49de",
+          "bytes": 10462453,
+          "format": "zip",
+          "executable": "sixmoon.exe",
+          "entries": 7,
+          "unpacked_bytes": 73695836,
+          "changelog": "https://github.com/srmooon/sixmoon/releases/tag/v1.3.9"
+        }
+      ]
+    },
+    {
+      "id": "oldwolf",
+      "name": "VIctory RX 580 · Old Wolf",
+      "developer": "bymsec",
+      "source": "bymsec/victory-rx580",
+      "license": "GPL-3.0-or-later",
+      "description": "Motor VIctory do pacote Old Wolf. O autor testou a RX 580 de 8 GB. O H-Unit inicia apenas simo/victory.exe.",
+      "adapter": "oldwolf",
+      "based_on": null,
+      "dependencies": [],
+      "optional_dependencies": [],
+      "vendors": {
+        "amd": "tested",
+        "nvidia": "unverified",
+        "intel": "unverified"
+      },
+      "requirements": {
+        "os_build": 10240,
+        "feature_level": "12_0",
+        "shader_model": "6.0",
+        "resource_binding_tier": 0,
+        "enhanced_barriers": false,
+        "wave32": false,
+        "mesh_shaders": "optional",
+        "raytracing": "optional",
+        "avx2": false,
+        "x86_64_v3": false
+      },
+      "minimum": {
+        "vram_mb": null,
+        "ram_mb": 32000,
+        "note": "32 GB de RAM segundo o autor."
+      },
+      "recommended": {
+        "vram_mb": 8192,
+        "ram_mb": 32000,
+        "note": "RX 580 de 8 GB testada pelo autor."
+      },
+      "usage": {
+        "vram_mb": null,
+        "ram_mb": null,
+        "note": "Não medido pelo launcher."
+      },
+      "features": [
+        "Caminho sem mesh shaders",
+        "Perfis Series S e X"
+      ],
+      "known_issues": [
+        "O ZIP original contém modmenu e OldWolf.exe. O H-Unit não inicia esses extras.",
+        "O autor recomenda ao menos 40 GB de memória comprometida disponível."
+      ],
+      "stability": "experimental",
+      "releases": [
+        {
+          "version": "0.3.5",
+          "tag": "v0.3.5",
+          "channel": "prerelease",
+          "published": "2026-12-09",
+          "asset": "OldWolf-rx580-simo.zip",
+          "url": "https://github.com/bymsec/victory-rx580/releases/download/v0.3.5/OldWolf-rx580-simo.zip",
+          "sha256": "f8f46a24860ac2dfe895b54a5a27efc527da623787d32e9a3a5c186f8e8f872d",
+          "bytes": 71947706,
+          "format": "zip",
+          "executable": "simo/victory.exe",
+          "entries": 70,
+          "unpacked_bytes": 138039129,
+          "changelog": "https://github.com/bymsec/victory-rx580/releases/tag/v0.3.5"
+        },
+        {
+          "version": "0.3.4",
+          "tag": "v0.3.4",
+          "channel": "prerelease",
+          "published": "2026-12-08",
+          "asset": "OldWolf-rx580-simo.zip",
+          "url": "https://github.com/bymsec/victory-rx580/releases/download/v0.3.4/OldWolf-rx580-simo.zip",
+          "sha256": "995639a3fdf6d0032ff54301875f738b626e56ed5456b6a0ac7e6a66321561ca",
+          "bytes": 71763998,
+          "format": "zip",
+          "executable": "simo/victory.exe",
+          "entries": 69,
+          "unpacked_bytes": 137585509,
+          "changelog": "https://github.com/bymsec/victory-rx580/releases/tag/v0.3.4"
+        },
+        {
+          "version": "0.3.3.1",
+          "tag": "v0.3.3.1",
+          "channel": "prerelease",
+          "published": "2026-12-08",
+          "asset": "OldWolf-rx580-simo.zip",
+          "url": "https://github.com/bymsec/victory-rx580/releases/download/v0.3.3.1/OldWolf-rx580-simo.zip",
+          "sha256": "2a072bfdb0baeb831ad267a4eaaa22842cef3f568ecda259d31af38d938e0c26",
+          "bytes": 71763950,
+          "format": "zip",
+          "executable": "simo/victory.exe",
+          "entries": 69,
+          "unpacked_bytes": 137585513,
+          "changelog": "https://github.com/bymsec/victory-rx580/releases/tag/v0.3.3.1"
         }
       ]
     }

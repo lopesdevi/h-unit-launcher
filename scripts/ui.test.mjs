@@ -17,12 +17,12 @@ const document = { createElement: (t) => new Element(t), createTextNode: (text) 
 const storage = new Map();
 const empty_console = { session: null, lines: [], total: 0, findings: [], crash_report: null, live: false };
 const window = { __TAURI__: { core: { invoke: async (command) => ({ console_snapshot: empty_console, console_history: [] })[command] }, event: {}, window: { getCurrentWindow: () => ({}) } }, localStorage: { getItem: (k) => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, v) } };
-const files = ["src/icons.js", "src/i18n.js", "src/studio.js", "src/components.js", "src/graphics.js", "src/shell.js", "src/setup.js", "src/console.js"];
+const files = ["src/icons.js", "src/i18n.js", "src/studio.js", "src/components.js", "src/graphics.js", "src/mods.js", "src/shell.js", "src/setup.js", "src/console.js"];
 const source = files.map((f) => readFileSync(f, "utf8")).join("\n") + "\n" + readFileSync("src/app.js", "utf8").split("start().catch")[0];
 
 function load(language = "pt-BR") {
   storage.set("hunit.language", language);
-  const context = vm.createContext({ document, window, queueMicrotask: () => {}, structuredClone, requestAnimationFrame: () => 0 });
+  const context = vm.createContext({ URL, document, window, queueMicrotask: () => {}, structuredClone, requestAnimationFrame: () => 0 });
   return vm.runInContext(source + "\n;({desk,state,renderers,render_saves,runtime,graphics,setup,tr,console_state})", context);
 }
 
@@ -33,7 +33,7 @@ function setup(ui) {
   const { desk, state, runtime } = ui;
   desk.catalog = catalog;
   state.overview = { games: [], running: null, hardware: { gpus: [], memory: { total_mb: 16384 }, display: { refresh_hz: 60, width: 1920, height: 1080 }, system: {}, cpu: {}, primary_gpu: null } };
-  state.analysis = { tier: "intermediario", preset: "Balanced", alternative: "Performance", component: "vodka", alternatives: ["larp-amd"], console_profile: "series-s", confidence: "medium", target_resolution: "1920x1080", upscaler: "fsr", upscaler_mode: "quality", texture_quality: "high", ray_tracing: "off", frame_generation: "fsr", bottleneck: "balanced", frame_rate_target: 60, reason_codes: ["runtime_compatible"], recommended_tweaks: [], source: "local" };
+  state.analysis = { tier: "intermediario", preset: "Balanced", alternative: "Performance", component: "vodka", alternatives: ["larpcity-amd"], console_profile: "series-s", confidence: "medium", target_resolution: "1920x1080", upscaler: "fsr", upscaler_mode: "quality", texture_quality: "high", ray_tracing: "off", frame_generation: "fsr", bottleneck: "balanced", frame_rate_target: 60, reason_codes: ["runtime_compatible"], recommended_tweaks: [], source: "local" };
   runtime.inventory = {
     components: catalog.components, dependencies: catalog.dependencies, dependency_status: {},
     compatibility: catalog.components.map((c, i) => ({ component: c.id, status: i === 0 ? "compatible" : "incompatible", score: 100 - i, gpu: "Test GPU", checks: [{ key: "shader_model", label: "Shader Model", required: "6.6", measured: "6.8", status: "ok" }] })),
@@ -60,6 +60,15 @@ test("components list the catalog with measured compatibility", () => {
   assert.match(text, /Recomendado para este PC/);
   assert.match(text, /Incompatível/);
   assert.match(text, /GPL-3\.0-or-later/);
+});
+
+test("mods view exposes curated PortWatch projects and lets the player keep references", () => {
+  const ui = setup(load());
+  const text = read(ui, "mods");
+  for (const name of ["SafeExit", "Rotating Quicksave & Autosave", "GTA 6 Save to Anything", "HDR LARP"]) assert.ok(text.includes(name), name);
+  assert.match(text, /Abrir catálogo completo do PortWatch/);
+  assert.match(text, /não baixa nem injeta mods/);
+  assert.match(text, /Adicionar referência/);
 });
 
 test("presets library shows presets and memory profiles", () => {

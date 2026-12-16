@@ -13,8 +13,8 @@
         "title": "H-Unit Launcher",
         "width": 1240,
         "height": 800,
-        "minWidth": 1040,
-        "minHeight": 680,
+        "minWidth": 900,
+        "minHeight": 480,
         "center": true,
         "decorations": false,
         "shadow": true

@@ -7,7 +7,7 @@ const history_length = 90;
 
 // Semantic names used by the interface, drawn with Lucide (src/icons.js).
 const icons = Object.fromEntries(Object.entries({
-  home: "house", library: "layout-grid", builds: "boxes", graphics: "sliders-horizontal", presets: "layers", assistant: "sparkles",
+  home: "house", library: "layout-grid", builds: "boxes", graphics: "sliders-horizontal", presets: "layers", assistant: "sparkles", mods: "puzzle",
   saves: "hard-drive", optimizer: "gauge", performance: "activity", diagnostics: "shield-check", about: "settings",
   play: "play", stop: "square", plus: "plus", back: "arrow-left", search: "search", folder: "folder-open", gpu: "microchip",
   cpu: "cpu", memory: "memory-stick", display: "monitor", chat: "message-square", code: "code", download: "download",
@@ -22,6 +22,7 @@ const views = [
   ["setup", "Primeiros passos"],
   ["library", "Biblioteca"],
   ["builds","Builds e componentes"],
+  ["mods", "Mods"],
   ["graphics","Configurações gráficas"],
   ["presets","Presets"],
   ["assistant", "Análise por IA"],
@@ -74,7 +75,7 @@ const labels = {
 };
 
 const state = {
-  view: "home",
+  view: "library",
   overview: null,
   analysis: null,
   checks: [],
@@ -82,6 +83,9 @@ const state = {
   applied_tweaks: [],
   covers: {},
   selected_game: null,
+  selected_component: null,
+  library_mode: "ports",
+  port_filter: "all",
   game_tab: "profiles",
   selected_profile: null,
   search: "",
@@ -704,6 +708,8 @@ function render_saves(game) {
   };
 
   const has_directories = game.save_directories.length > 0;
+  const running = Boolean(state.overview.running);
+  const newest = state.backups.reduce((prev,b)=>!prev || b.created_at>prev.created_at ? b : prev,null);
   const directories = has_directories
     ? game.save_directories.map((directory, index) => h("div", { class: "list-row" }, h("div", { class: "path" }, directory), h("div", { class: "row-actions" }, button("Abrir", () => call("reveal_directory", { path: directory }), { size: "small", icon: "folder" }), button("Remover", () => (game.save_directories.splice(index, 1), commit()), { kind: "ghost", size: "small" }))))
     : h("div", { class: "list-row" }, h("p", {}, "Nenhuma pasta definida. Aponte a pasta onde este jogo grava os saves para poder fazer backup."), h("span"));
@@ -725,7 +731,7 @@ function render_saves(game) {
               h("td", {}, date_time(backup.created_at)),
               h("td", {}, backup.files),
               h("td", {}, `${(backup.bytes / 1048576).toFixed(1)} MB`),
-              h("td", {}, h("div", { class: "row-actions" }, button("Restaurar", () => restore(backup), { size: "small" }), button("Exportar", () => export_archive(backup), { kind: "ghost", size: "small" }), button("Excluir", () => remove(backup), { kind: "danger", size: "small" }))),
+              h("td", {}, h("div", { class: "row-actions" }, button("Restaurar", () => restore(backup), { size: "small", disabled: running || !has_directories }), button("Exportar", () => export_archive(backup), { kind: "ghost", size: "small" }), button("Excluir", () => remove(backup), { kind: "danger", size: "small" }))),
             ),
           ),
         ),
@@ -735,15 +741,26 @@ function render_saves(game) {
   return h(
     "div",
     { class: "stack" },
-    card("Progresso do próximo backup","Escolha uma etapa antes de criar a cópia.",h("div",{class:"row-actions"},art(["summit","station","station","summit","station","city","city","city","archive"][desk.category]),select(Object.fromEntries(progressLabels.entries()),String(desk.category),v=>{desk.category=Number(v);render()}))),
-    h("div",{class:"row-actions"},[["author","Autor"],["version","Versão do jogo"],["description","Descrição"]].map(([key,label])=>field(label,h("input",{id:"save-"+key,type:"text",maxlength:key==="description"?120:32})))),
+    card("Backup dos saves", running ? "Feche o jogo antes de restaurar ou criar uma cópia." : "Antes de restaurar, o launcher guarda o progresso atual.", [
+      h("div",{class:"save-location"},h("div",{},h("strong",{},"Pasta dos saves"),directories),
+        h("div",{class:"row-actions"},button("Detectar",discover,{size:"small"}),button("Adicionar pasta", add_directory,{size:"small",icon:"plus"}))),
+      h("div",{class:"save-location"},h("div",{},h("strong",{},"Pasta dos backups"),
+        h("p",{class:"muted"},newest ? "Última cópia · "+date_time(newest.created_at) : "Nenhum backup ainda.")),
+        button("Abrir pasta",()=>call("open_backup_folder",{entryId:game.id}),{size:"small",icon:"folder"})),
+      toggle("Fazer backup automático ao fechar o jogo", "Guarda os cinco mais recentes.", game.automatic_backup, (value) => ((game.automatic_backup = value), commit())),
+    ]),
     packagePanel(game),
-    card("Pastas de save", "Onde este jogo grava o seu progresso.", directories, { flush: true, action: h("div",{class:"row-actions"},button("Detectar",discover,{size:"small"}),button("Adicionar pasta", add_directory, { size: "small", icon: "plus" })) }),
-    card(null, null, toggle("Fazer backup automático ao fechar o jogo", "Guarda os cinco mais recentes.", game.automatic_backup, (value) => ((game.automatic_backup = value), commit()))),
+    card("Novo backup", null, h("div",{class:"stack"},
+      h("div",{class:"save-form"},
+        field("Nome",h("input",{type:"text",id:"backup-name",placeholder:"Nome do backup (opcional)",maxlength:"34"})),
+        field("Progresso",select(Object.fromEntries(progressLabels.entries()),String(desk.category),v=>{desk.category=Number(v)})),
+        button("Criar backup",create,{kind:"primary",disabled:running||!has_directories})),
+      h("details",{},h("summary",{},"Detalhes da cópia"),
+        h("div",{class:"save-form"},[["author","Autor"],["version","Versão do jogo"],["description","Descrição"]].map(([key,label])=>field(label,h("input",{id:"save-"+key,type:"text",maxlength:key==="description"?120:32}))))))),
     field("Filtrar progresso",select({all:"Todos",...Object.fromEntries(progressLabels.entries())},desk.filter||"all",v=>{desk.filter=v;render()})),
     card("Backups", "Cópias dos seus saves guardadas pelo launcher.", backups, {
       flush: true,
-      action: h("div", { class: "row-actions" }, h("input", { type: "text", id: "backup-name", placeholder: "Nome do backup (opcional)", maxlength: "34", style: "width:230px" }), button("Criar backup", create, { kind: "primary", size: "small", disabled: !has_directories }), button("Importar .zip", import_archive, { size: "small", disabled: !has_directories })),
+      action: button("Importar .zip", import_archive, { size: "small", disabled: running || !has_directories }),
     }),
   );
 }
@@ -803,7 +820,7 @@ function render_game(game) {
   ];
 }
 
-function render_library() {
+function render_game_library() {
   const games = state.overview.games;
   const game = selected_game();
   if (game) return render_game(game);
@@ -823,6 +840,110 @@ function render_library() {
     return [head, h("div", { class: "empty" }, art("empty",156), h("h2", {}, "Nenhum jogo ainda"), h("p", {}, "Adicione o executável de um jogo instalado no seu PC. O launcher não baixa nem distribui jogos: ele organiza e inicia o que você já tem."), button("Adicionar jogo", add_game, { kind: "primary", icon: "plus" }))];
   }
   return [head, h("div", { class: "grid", id: "game-grid" }, game_cards())];
+}
+
+function focused_component() {
+  const inventory = runtime.inventory;
+  if (!inventory?.components?.length) return null;
+  const explicitly_selected = inventory.components.find((component) => component.id === state.selected_component);
+  if (explicitly_selected) return explicitly_selected;
+  const compatible = new Set(inventory.compatibility.filter((item) => item.status !== "incompatible").map((item) => item.component));
+  return inventory.components.find((component) => component.id === inventory.recommended && compatible.has(component.id))
+    ?? inventory.components.find((component) => compatible.has(component.id))
+    ?? inventory.components[0];
+}
+
+function port_action_button(component, inventory, options = {}) {
+  const active = inventory.active[component.id];
+  const latest = component.releases.find((release) => release.channel === "stable") ?? component.releases[0];
+  const installed = inventory.installed.some((item) => item.component === component.id && item.version === latest.version);
+  const action = active && active !== latest.version ? "update" : installed ? "activate" : "install";
+  const label = action === "update" ? "Atualizar" : action === "activate" ? "Instalado" : "Instalar";
+  return button(label, () => component_action(component, action, action === "activate" ? latest.version : null), {
+    kind: options.primary || action === "update" ? "primary" : "ghost",
+    size: options.size ?? "small",
+    icon: action === "update" ? "update" : action === "activate" ? "check" : "download",
+    disabled: runtime.pending || Boolean(state.overview?.running) || inventory.compatibility.find((item) => item.component === component.id)?.status === "incompatible",
+  });
+}
+
+function render_port_library() {
+  const inventory = runtime.inventory;
+  if (!inventory) return [h("div", { class: "head" }, h("h1", {}, "Biblioteca")), h("p", { class: "muted" }, "Carregando catálogo de ports…")];
+  const component = focused_component();
+  if (!component) return [h("div", { class: "head" }, h("h1", {}, "Biblioteca")), h("p", { class: "muted" }, "Nenhum port disponível no catálogo.")];
+  const compatibility = inventory.compatibility.find((item) => item.component === component.id);
+  const latest = component.releases.find((release) => release.channel === "stable") ?? component.releases[0];
+  const active = inventory.active[component.id];
+  const game = focus_game();
+  const gpu_name = state.overview.hardware.primary_gpu?.name ?? "GPU não detectada";
+  const compatibility_copy = compatibility?.status === "incompatible" ? "Requisitos não atendidos" : compatibility?.status === "compatible" ? "Compatível" : compatibility?.status === "experimental" ? "Suporte experimental" : "Ainda sem confirmação";
+  const filters = [["all", "Todos"], ["nvidia", "NVIDIA"], ["amd", "AMD"], ["installed", "Instalados"]];
+  const visible = inventory.components.filter((item) => {
+    if (state.port_filter === "installed") return inventory.installed.some((installed) => installed.component === item.id);
+    if (["nvidia", "amd"].includes(state.port_filter)) return item.vendors[state.port_filter] !== "unsupported";
+    return true;
+  });
+  const hero = h("section", { class: "port-hero", style: `--hero-image:url('assets/ports-hero.webp')` },
+    h("div", { class: "port-hero-copy" },
+      h("span", { class: "eyebrow" }, active ? `H-UNIT RUNTIME · ${active}` : "H-UNIT RUNTIME LIBRARY"),
+      h("h1", {}, component.name),
+      h("p", {}, `${component.developer} · ${component.description}`),
+      h("div", { class: "port-hero-meta" },
+        component.stability === "stable" ? "Estável" : component.stability === "prerelease" ? "Pré-lançamento" : "Experimental",
+        h("span", { class: "meta-divider" }, "·"), `v${latest.version}`,
+      ),
+      h("div", { class: "port-hero-actions" },
+        game ? play_button(game) : button("ESCOLHER JOGO", () => navigate("setup"), { kind: "primary", size: "large", icon: "play" }),
+        button("DETALHES DO PORT", () => { state.selected_component = component.id; navigate("builds"); }, { kind: "light", size: "large", icon: "info" }),
+      ),
+    ),
+    h("aside", { class: "port-hero-profile" },
+      h("span", { class: "hero-profile-label" }, icon("gpu"), "H-UNIT MATCH"),
+      h("strong", { class: "hero-profile-device", title: gpu_name }, gpu_name),
+      h("span", { class: `hero-profile-status ${compatibility?.status === "incompatible" ? "bad" : compatibility?.status === "compatible" ? "good" : "experimental"}` },
+        h("span", { class: `status-dot ${compatibility?.status === "incompatible" ? "bad" : compatibility?.status === "compatible" ? "ok" : "warn"}` }), compatibility_copy),
+      h("div", { class: "hero-profile-action" }, port_action_button(component, inventory, { primary: true, size: "small" })),
+    ),
+  );
+
+  const gallery = h("section", { class: "port-gallery" },
+    h("div", { class: "port-gallery-head" },
+      h("div", {}, h("h2", {}, "CAMADAS DISPONÍVEIS"), h("p", {}, `${inventory.components.length} runtimes no catálogo H-Unit`)),
+      h("div", { class: "port-filters" }, filters.map(([id, label]) => h("button", { class: `port-filter ${state.port_filter === id ? "active" : ""}`, "aria-pressed": String(state.port_filter === id), onclick: () => { state.port_filter = id; render(); } }, label))),
+    ),
+    visible.length ? h("div", { class: "port-carousel" }, visible.map((item, index) => {
+      const selected = item.id === component.id;
+      const installed = inventory.installed.some((entry) => entry.component === item.id);
+      const compatibility = inventory.compatibility.find((entry) => entry.component === item.id);
+      return h("article", { class: `port-tile ${selected ? "selected" : ""}`, style: `--cover-position:${(index % 4) * 22}%` },
+        h("button", { class: "port-cover", "aria-label": `Selecionar ${item.name}`, onclick: () => { state.selected_component = item.id; render(); } },
+          h("span", { class: "tile-topline" }, h("span", { class: `status-dot ${installed ? "ok" : compatibility?.status === "incompatible" ? "bad" : "warn"}` }), installed ? "INSTALADO" : item.stability === "stable" ? "ESTÁVEL" : "EXPERIMENTAL"),
+          h("span", { class: "tile-name" }, item.name),
+          h("span", { class: "tile-developer" }, item.developer),
+        ),
+        h("div", { class: "tile-actions" }, h("span", { class: "tile-version" }, installed ? `v${inventory.active[item.id] ?? "?"}` : `v${(item.releases.find((release) => release.channel === "stable") ?? item.releases[0]).version}`), port_action_button(item, inventory)),
+      );
+    })) : h("p", { class: "muted" }, "Nenhum port corresponde a este filtro."),
+  );
+
+  return [
+    h("div", { class: "library-toolbar" },
+      h("div", { class: "library-tabs" },
+        h("button", { class: `library-tab ${state.library_mode === "ports" ? "active" : ""}`, "aria-current": state.library_mode === "ports" ? "page" : null, onclick: () => { state.library_mode = "ports"; render(); } }, "PORTS"),
+        h("button", { class: `library-tab ${state.library_mode === "games" ? "active" : ""}`, "aria-current": state.library_mode === "games" ? "page" : null, onclick: () => { state.library_mode = "games"; state.selected_game = null; render(); } }, `JOGOS${state.overview.games.length ? ` · ${state.overview.games.length}` : ""}`),
+      ),
+      h("span", { class: "library-hardware" }, state.overview.hardware.primary_gpu?.name ?? "GPU não detectada"),
+    ),
+    hero,
+    gallery,
+  ];
+}
+
+function render_library() {
+  const game = selected_game();
+  if (game) return render_game(game);
+  return state.library_mode === "games" ? render_game_library() : render_port_library();
 }
 
 function game_cards() {
@@ -1134,7 +1255,7 @@ function render_about() {
   ];
 }
 
-const renderers = { setup: render_setup, saves:render_save_library, builds:render_components, graphics:render_graphics, presets:render_presets_library, dxvk:renderStudio, "local-builds":renderStudio, home: render_home, library: render_library, optimizer: render_optimizer, performance: render_performance, diagnostics: render_diagnostics, console: render_console, assistant: render_assistant, about: render_about };
+const renderers = { setup: render_setup, saves:render_save_library, builds:render_components, mods:render_mods, graphics:render_graphics, presets:render_presets_library, dxvk:renderStudio, "local-builds":renderStudio, home: render_home, library: render_library, optimizer: render_optimizer, performance: render_performance, diagnostics: render_diagnostics, console: render_console, assistant: render_assistant, about: render_about };
 
 function render() {
   if (!state.overview) return;
@@ -1193,8 +1314,8 @@ async function on_exit(report) {
 
 async function start() {
   bind_window_controls();
-  const initial = preference("start", "home");
-  state.view = views.some(([id]) => id === initial) ? initial : "home";
+  const initial = preference("start", "library");
+  state.view = views.some(([id]) => id === initial) ? initial : "library";
   document.documentElement.classList.toggle("reduce-motion", preference("motion","auto") === "reduce");
   invoke("catalog",{refresh:false}).then(data=>{
     desk.catalog=data;
@@ -1228,7 +1349,7 @@ async function start() {
   await listen("game_started", (event) => on_start(event.payload));
   await listen("game_exited", (event) => on_exit(event.payload));
   await listen("console_lines", (event) => console_receive(event.payload));
-  if (preference("start", "home") === "home" && !state.overview.games.length) state.view = "setup";
+  if (preference("start", "library") === "home" && !state.overview.games.length) state.view = "setup";
   render();
   update_session();
   schedule_auto_updates();

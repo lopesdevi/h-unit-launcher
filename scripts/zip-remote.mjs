@@ -2,7 +2,7 @@
 // so the catalog can record entry counts, unpacked size and executable paths
 // without downloading or running the archive.
 const signatures = { eocd: 0x06054b50, locator: 0x07064b50, eocd64: 0x06064b50, entry: 0x02014b50 };
-const allowed_hosts = new Set(["github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"]);
+const allowed_hosts = new Set(["github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com", "git.larpcity.xyz", "git.sixmoon.org"]);
 
 async function resolve(url) {
   let current = new URL(url);

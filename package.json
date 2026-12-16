@@ -1,7 +1,7 @@
 {
   "name": "h-unit-launcher",
   "private": true,
-  "version": "0.6.2",
+  "version": "0.6.4",
   "description": "Game launcher and optimizer for Windows",
   "license": "MIT",
   "scripts": {

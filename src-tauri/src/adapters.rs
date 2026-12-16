@@ -20,6 +20,9 @@ pub const ids: &[&str] = &[
     "larp-amd",
     "minixs",
     "clancy",
+    "oldwolf",
+    "sixmoon",
+    "sixmoon-classic",
 ];
 
 type Map = &'static [(&'static str, &'static str)];
@@ -277,7 +280,51 @@ const clancy_picture: &[IniSetting] = &[
 /// Any positive `--stream-budget`: the larp-based projects document no bounds.
 const any_budget: (u32, u32) = (1, u32::MAX);
 
+const sixmoon_picture: &[IniSetting] = &[
+    setting!("upscaler", "upscaler", upscaler_plain),
+    setting!("upscaler_mode", "upscaler_mode", modes_full),
+    setting!("sharpening", "upscaler_sharpening", sharpening),
+    setting!("reflex", "reflex", reflex),
+    setting!("texture_quality", "texture_detail", texture_detail),
+    setting!("motion_blur", "motion_blur", switch),
+];
 pub const adapters: &[Adapter] = &[
+    Adapter {
+        id: "sixmoon",
+        frame_rates: &[30, 40, 60, 120],
+        frame_generators: &["dlss", "fsr"],
+        frame_generation_factors: &["2x", "3x", "4x", "5x", "6x"],
+        tables: &[sixmoon_picture],
+        env_dirs: &[],
+        mutable: &[],
+        prefix: "SIXMOON",
+        start_env: &[],
+        stream_budget: any_budget,
+    },
+    Adapter {
+        id: "sixmoon-classic",
+        frame_rates: &[],
+        frame_generators: &[],
+        frame_generation_factors: &[],
+        tables: &[],
+        env_dirs: &[],
+        mutable: &[],
+        prefix: "SIXMOON",
+        start_env: &[],
+        stream_budget: (0, 0),
+    },
+    Adapter {
+        id: "oldwolf",
+        frame_rates: &[],
+        frame_generators: &[],
+        frame_generation_factors: &[],
+        tables: &[],
+        env_dirs: &[],
+        mutable: &[],
+        prefix: "VICTORY",
+        start_env: &[],
+        stream_budget: (0, 0),
+    },
     Adapter {
         id: "vodka",
         frame_rates: &[20, 30, 40, 60],
@@ -395,6 +442,9 @@ const launch_parameters: &[&str] = &[
 const start_only: &[&str] = &["console_profile", "stream_budget_mb", "resolution"];
 
 fn supports(a: &Adapter, param: &str) -> bool {
+    if matches!(a.id, "oldwolf" | "sixmoon-classic") {
+        return param == "console_profile";
+    }
     launch_parameters.contains(&param) || a.settings().any(|s| s.param == param)
 }
 
@@ -450,6 +500,9 @@ pub fn ini_values(a: &Adapter, values: &BTreeMap<String, String>) -> Vec<(String
         } else if let Some((_, concrete)) = s.map.iter().find(|(from, _)| *from == value) {
             out.push((s.key.into(), (*concrete).into()));
         }
+    }
+    if a.frame_rates.is_empty() {
+        return out;
     }
     if let Some(rate) = values.get("frame_rate").and_then(|v| v.parse::<u32>().ok()) {
         out.push(("frame_rate".into(), nearest_frame_rate(a, rate).to_string()));
@@ -751,6 +804,10 @@ fn start_arguments(
             .cloned()
             .unwrap_or_else(|| "series-s".into()),
     ];
+    if a.id == "sixmoon" {
+        args[0] = "play".into();
+        args.remove(2);
+    }
     let (lowest, highest) = a.stream_budget;
     if let Some(budget) = values
         .get("stream_budget_mb")
@@ -796,6 +853,7 @@ fn start_environment(
     }
     if let Some(resolution) = values
         .get("resolution")
+        .filter(|_| supports(a, "resolution"))
         .filter(|r| !matches!(r.as_str(), "native" | "game"))
     {
         env.push((format!("{}_RESOLUTION", a.prefix), resolution.clone()));
@@ -953,6 +1011,13 @@ pub fn recommendation(
             .entry("frame_generation".into())
             .or_insert_with(|| analysis.frame_generation.clone());
         values.insert("resolution".into(), "native".into());
+        if matches!(analysis.tier.as_str(), "alto" | "entusiasta")
+            && !matches!(analysis.preset.as_str(), "Low RAM" | "Low VRAM")
+        {
+            values.insert("upscaler_mode".into(), analysis.upscaler_mode.clone());
+            values.insert("texture_quality".into(), analysis.texture_quality.clone());
+            values.insert("frame_generation".into(), analysis.frame_generation.clone());
+        }
         if analysis.console_profile == "series-s" {
             values.insert("console_profile".into(), "series-s".into());
         }
@@ -968,7 +1033,7 @@ pub fn recommendation(
 pub fn existing_save_roots(base: &Path, title: &str, components: &[Component]) -> Vec<PathBuf> {
     let mut roots = Vec::new();
     if let Some(local) = std::env::var_os("LOCALAPPDATA").map(PathBuf::from) {
-        for name in ["larp", "darner", "victory", "clancy"] {
+        for name in ["larp", "darner", "victory", "clancy", "sixmoon", "sixmoon2"] {
             roots.push(local.join(name).join("data").join(title));
         }
     }
@@ -1065,15 +1130,35 @@ pub(crate) fn view(state: &StateManager, entry_id: &str) -> Result<GraphicsView,
         .map(|t| read_ini(&t))
         .unwrap_or_default();
     let hardware = state.hardware();
-    let analysis = crate::advisor::analyze_locally(
+    let analysis = crate::advisor::current_analysis(
+        state.base_directory(),
         &hardware,
         &components::ranking(&catalog.components, &hardware),
     );
-    let (recommended_preset, vram_profile, recommended) = recommendation(
+    let (recommended_preset, vram_profile, mut recommended) = recommendation(
         &catalog.graphics,
         &analysis,
         hardware.primary_gpu.as_ref().map_or(0, |g| g.vram_mb),
     );
+    if let Some(adapter) = a {
+        recommended.retain(|key, _| supports(adapter, key));
+        if let Some(rate) = recommended.get_mut("frame_rate") {
+            *rate = nearest_frame_rate(adapter, analysis.frame_rate_target).to_string();
+        }
+        if recommended
+            .get("frame_generation")
+            .is_some_and(|s| !adapter.frame_generators.contains(&s.as_str()))
+        {
+            recommended.insert("frame_generation".into(), "off".into());
+        }
+        if hardware
+            .primary_gpu
+            .as_ref()
+            .is_none_or(|g| g.vendor != crate::hardware::GpuVendor::Nvidia)
+        {
+            recommended.remove("reflex");
+        }
+    }
     Ok(GraphicsView {
         recommended_preset,
         vram_profile,
@@ -1482,6 +1567,40 @@ mod tests {
         restore_write(&base, "abc", &write).unwrap();
         assert!(!fresh.exists());
         fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
+    fn port_arguments_follow_cli() {
+        let args = |id| {
+            start_arguments(
+                adapter(id).unwrap(),
+                &BTreeMap::from([
+                    ("console_profile".into(), "series-s".into()),
+                    ("stream_budget_mb".into(), "3500".into()),
+                ]),
+                "game.exe",
+                vec![],
+            )
+        };
+        assert_eq!(
+            args("sixmoon"),
+            [
+                "play",
+                "game.exe",
+                "--console",
+                "series-s",
+                "--stream-budget",
+                "3500"
+            ]
+        );
+        for id in ["sixmoon-classic", "oldwolf"] {
+            assert_eq!(
+                args(id),
+                ["run", "game.exe", "--execute", "--console", "series-s"]
+            );
+            assert!(!supports(adapter(id).unwrap(), "stream_budget_mb"));
+        }
+        assert_eq!(nearest_frame_rate(adapter("sixmoon").unwrap(), 144), 120);
     }
 
     #[test]
