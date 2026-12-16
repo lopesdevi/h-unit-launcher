@@ -65,7 +65,8 @@ test("components list the catalog with measured compatibility", () => {
 test("mods view exposes curated PortWatch projects and lets the player keep references", () => {
   const ui = setup(load());
   const text = read(ui, "mods");
-  for (const name of ["SafeExit", "Rotating Quicksave & Autosave", "GTA 6 Save to Anything", "HDR LARP"]) assert.ok(text.includes(name), name);
+  for (const name of ["MFG Unlocker", "SafeExit", "Rotating Quicksave & Autosave", "GTA 6 Save to Anything", "HDR LARP"]) assert.ok(text.includes(name), name);
+  assert.match(text, /não é instalação universal para ports/);
   assert.match(text, /Abrir catálogo completo do PortWatch/);
   assert.match(text, /não baixa nem injeta mods/);
   assert.match(text, /Adicionar referência/);

@@ -1,6 +1,7 @@
 // Curated discovery links from PortWatch. H-Unit keeps mod files under user control:
 // this view never downloads, extracts or loads third-party code into a game process.
 const mod_sources = [
+  { id: "mfg-unlocker", name: "MFG Unlocker", category: "Gráficos", repo: "dashdogy/MFG-Unlocker", summary: "Mod comunitário para DLSS Multi Frame Generation (até 6x, conforme GPU, runtime e jogo) e XeMFG experimental. Exige compatibilidade específica do jogo; não é instalação universal para ports.", license: "MIT + componentes de terceiros" },
   { id: "safeexit", name: "SafeExit", category: "Correções", repo: "hamzahadu/SafeExit", summary: "Proteção ao fechar e saída limpa, com foco no VODKA.", license: "MIT" },
   { id: "rotating-quicksave", name: "Rotating Quicksave & Autosave", category: "Saves", repo: "JiggsNephron/rotating-quicksave", summary: "Quicksave e histórico rotativo de saves; o autor cita suporte a VODKA e LarpCity.", license: "GPL-3.0" },
   { id: "save-to-anything", name: "GTA 6 Save to Anything", category: "Saves", repo: "Noamb15/gta6-save-to-anything", summary: "Ferramenta independente para conversão e organização de saves entre formatos compatíveis.", license: "MIT" },

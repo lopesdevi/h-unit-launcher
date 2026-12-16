@@ -293,10 +293,10 @@ pub fn analyze_locally(hardware: &HardwareProfile, ranking: &[Compatibility]) ->
     });
 
     let generators = gpu.map(|g| g.frame_generators.clone()).unwrap_or_default();
-    let frame_generation = if tier == "entrada"
-        || (tier == "entusiasta" && !display_above_gpu)
-        || hardware.display.refresh_hz <= 60
-    {
+    // A high-end GPU at native resolution can still benefit from frame generation.
+    // Only recommend it when the display can show the extra frames and the GPU is
+    // above the entry tier; adapter-specific support is checked before applying it.
+    let frame_generation = if tier == "entrada" || hardware.display.refresh_hz <= 60 {
         "off"
     } else if generators.iter().any(|g| g == "dlss") {
         "dlss"
@@ -635,9 +635,7 @@ fn clamp_to_hardware(analysis: &mut Analysis, hardware: &HardwareProfile, local:
         analysis.analyzed_at = at;
         analysis.note = "Sugestão ajustada aos dados atuais da GPU, memória e tela.".into();
     }
-    if hardware.display.refresh_hz <= 60
-        || local.tier == "entusiasta" && analysis.upscaler_mode == "native"
-    {
+    if hardware.display.refresh_hz <= 60 {
         analysis.frame_generation = "off".into();
     }
     analysis.budget_percent = analysis.budget_percent.min(local.budget_percent);
@@ -955,9 +953,24 @@ mod tests {
             gpu.name = name.into();
             gpu.vram_mb = vram;
             gpu.family = family;
+            gpu.frame_generators =
+                if matches!(family, GpuFamily::NvidiaRtx40 | GpuFamily::NvidiaRtx50) {
+                    vec!["dlss".into(), "fsr".into()]
+                } else {
+                    vec!["fsr".into()]
+                };
             hw.primary_gpu = Some(gpu.clone());
             let local = analyze_locally(&hw, &[]);
             assert_eq!(local.preset, "Ultra Quality", "{name}");
+            assert_eq!(
+                local.frame_generation,
+                if family == GpuFamily::NvidiaRtx40 || family == GpuFamily::NvidiaRtx50 {
+                    "dlss"
+                } else {
+                    "fsr"
+                },
+                "high-refresh native-resolution recommendation for {name}"
+            );
             let mut bad = local.clone();
             bad.preset = "Performance".into();
             bad.console_profile = "series-s".into();

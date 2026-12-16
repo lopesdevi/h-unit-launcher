@@ -1151,6 +1151,17 @@ pub(crate) fn view(state: &StateManager, entry_id: &str) -> Result<GraphicsView,
         {
             recommended.insert("frame_generation".into(), "off".into());
         }
+        if recommended
+            .get("frame_generation")
+            .is_some_and(|s| adapter.frame_generators.contains(&s.as_str()))
+            && adapter.frame_generation_factors.contains(&"2x")
+        {
+            // Keep the automatic profile conservative. Higher multipliers, up to 6x
+            // where this runtime supports them, remain an explicit player choice.
+            recommended
+                .entry("frame_generation_factor".into())
+                .or_insert_with(|| "2x".into());
+        }
         if hardware
             .primary_gpu
             .as_ref()
