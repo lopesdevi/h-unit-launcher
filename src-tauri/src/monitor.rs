@@ -164,6 +164,8 @@ pub struct SessionStats {
     gpu_sum: f64,
     pub peak_memory_mb: u64,
     pub peak_vram_mb: Option<u64>,
+    /// Every sample of the session, for the bench record.
+    pub timeline: crate::bench::Timeline,
 }
 
 impl SessionStats {
@@ -226,7 +228,11 @@ impl MonitorManager {
 
     pub fn begin_session(&self, process_id: u32) {
         if let Ok(mut tracked) = self.tracked.lock() {
-            *tracked = Some((process_id, SessionStats::default()));
+            let stats = SessionStats {
+                timeline: crate::bench::Timeline::starting_now(),
+                ..SessionStats::default()
+            };
+            *tracked = Some((process_id, stats));
         }
     }
 
@@ -248,8 +254,9 @@ impl MonitorManager {
 
     fn record(&self, sample: &PerformanceSample) {
         if let Ok(mut tracked) = self.tracked.lock() {
-            if let Some((_, stats)) = tracked.as_mut() {
+            if let Some((process_id, stats)) = tracked.as_mut() {
                 stats.record(sample);
+                stats.timeline.record(sample, *process_id);
             }
         }
     }

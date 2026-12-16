@@ -163,6 +163,7 @@ pub fn start(state: &StateManager, app: AppHandle, pid: u32) -> Result<Option<Ca
     let stream = child.stdout.take().ok_or("Sem canal de captura.")?;
     let reader = thread::spawn(move || {
         read(BufReader::new(stream), pid, |fps| {
+            crate::bench::note_fps(pid, fps);
             let _ = app.emit("frame-rate", (pid, fps));
         })
     });

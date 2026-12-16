@@ -1,5 +1,13 @@
 # H-Unit Launcher
 
+## 0.6.5 • 16/12/2026
+
+- Nova aba Bench na Biblioteca, ao lado de Ports e Jogos: cada sessão iniciada pelo launcher grava o consumo segundo a segundo (CPU do PC e do jogo, GPU, VRAM, RAM, FPS do PresentMon, clocks, temperatura e energia da GPU) e o que a camada registrou sobre travadas, tempo de quadro e memória da placa. Os gráficos mostram a sessão inteira com as travadas marcadas.
+- Exportar pacote: um .zip por sessão com resumo, consumo.csv, sessao.json, o log completo da camada e as linhas de erro, sem o nome do usuário do Windows, para enviar à equipe. Copiar resumo põe o texto pronto para colar. Nada é enviado automaticamente.
+- Diagnóstico de gargalo: quando a camada fica esperando as threads que traduzem as listas de comandos da GPU durante o jogo, o launcher avisa que o processador está no limite e que o carregamento do mapa chega atrasado (chão, ruas e objetos aparecendo tarde ou sumindo). Comum em processadores de 6 núcleos. No VODKA, sugere LARP_THIN_THREADS=2 e, se continuar, LARP_DEFER_LISTS=0, nas variáveis de ambiente do perfil.
+- Memória de vídeo no limite: os resumos de memória da camada separam falta de VRAM de falta de processador.
+- A página Diagnóstico mostra os achados da última sessão e leva direto ao Bench.
+
 ## 0.6.4 • 16/12/2026
 
 - Menu lateral organizado por Jogar, Configurar e Sistema, com nova aba Mods e referências aos projetos comunitários do PortWatch.

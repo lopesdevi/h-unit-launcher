@@ -837,9 +837,9 @@ function render_game_library() {
     ),
   );
   if (!games.length) {
-    return [head, h("div", { class: "empty" }, art("empty",156), h("h2", {}, "Nenhum jogo ainda"), h("p", {}, "Adicione o executável de um jogo instalado no seu PC. O launcher não baixa nem distribui jogos: ele organiza e inicia o que você já tem."), button("Adicionar jogo", add_game, { kind: "primary", icon: "plus" }))];
+    return [library_toolbar(), head, h("div", { class: "empty" }, art("empty",156), h("h2", {}, "Nenhum jogo ainda"), h("p", {}, "Adicione o executável de um jogo instalado no seu PC. O launcher não baixa nem distribui jogos: ele organiza e inicia o que você já tem."), button("Adicionar jogo", add_game, { kind: "primary", icon: "plus" }))];
   }
-  return [head, h("div", { class: "grid", id: "game-grid" }, game_cards())];
+  return [library_toolbar(), head, h("div", { class: "grid", id: "game-grid" }, game_cards())];
 }
 
 function focused_component() {
@@ -927,23 +927,27 @@ function render_port_library() {
     })) : h("p", { class: "muted" }, "Nenhum port corresponde a este filtro."),
   );
 
-  return [
-    h("div", { class: "library-toolbar" },
-      h("div", { class: "library-tabs" },
-        h("button", { class: `library-tab ${state.library_mode === "ports" ? "active" : ""}`, "aria-current": state.library_mode === "ports" ? "page" : null, onclick: () => { state.library_mode = "ports"; render(); } }, "PORTS"),
-        h("button", { class: `library-tab ${state.library_mode === "games" ? "active" : ""}`, "aria-current": state.library_mode === "games" ? "page" : null, onclick: () => { state.library_mode = "games"; state.selected_game = null; render(); } }, `JOGOS${state.overview.games.length ? ` · ${state.overview.games.length}` : ""}`),
-      ),
-      h("span", { class: "library-hardware" }, state.overview.hardware.primary_gpu?.name ?? "GPU não detectada"),
+  return [library_toolbar(), hero, gallery];
+}
+
+function library_toolbar() {
+  const tab = (mode, label) => h("button", { class: `library-tab ${state.library_mode === mode ? "active" : ""}`, "aria-current": state.library_mode === mode ? "page" : null, onclick: () => { state.library_mode = mode; state.selected_game = null; render(); } }, label);
+  return h("div", { class: "library-toolbar" },
+    h("div", { class: "library-tabs" },
+      tab("ports", "PORTS"),
+      tab("games", `JOGOS${state.overview.games.length ? ` · ${state.overview.games.length}` : ""}`),
+      tab("bench", "BENCH"),
     ),
-    hero,
-    gallery,
-  ];
+    h("span", { class: "library-hardware" }, state.overview.hardware.primary_gpu?.name ?? "GPU não detectada"),
+  );
 }
 
 function render_library() {
   const game = selected_game();
   if (game) return render_game(game);
-  return state.library_mode === "games" ? render_game_library() : render_port_library();
+  if (state.library_mode === "games") return render_game_library();
+  if (state.library_mode === "bench") return render_bench_library();
+  return render_port_library();
 }
 
 function game_cards() {
@@ -1088,7 +1092,7 @@ function exit_report(report) {
   return card(
     `Última sessão: ${report.game_name}`,
     `${duration(session.duration_seconds)} de sessão, código ${diagnosis.code_hex}.`,
-    h(
+    [h(
       "div",
       { class: `check ${diagnosis.crashed ? "error" : "ok"}` },
       h("span", { class: "check-mark" }, icon(diagnosis.crashed ? "alert" : "check")),
@@ -1100,8 +1104,23 @@ function exit_report(report) {
       ),
       h("span"),
     ),
-    { flush: true, action: button("Abrir no Console", () => ((state.view = "console"), render()), { icon: "console", size: "small" }) },
+    report.findings?.length > 0 && h("div", { class: "findings exit-findings" }, report.findings.map(finding_view))],
+    {
+      flush: true,
+      action: h(
+        "div",
+        { class: "row-actions" },
+        report.bench && button("Ver no Bench", () => open_bench(report.bench), { icon: "performance", size: "small" }),
+        button("Abrir no Console", () => ((state.view = "console"), render()), { icon: "console", size: "small" }),
+      ),
+    },
   );
+}
+
+function open_bench(name) {
+  Object.assign(state, { view: "library", library_mode: "bench", selected_game: null });
+  Object.assign(bench, { list: null, selected: name, detail: null });
+  render();
 }
 
 function render_diagnostics() {
@@ -1263,6 +1282,7 @@ function render() {
   const content = renderers[state.view]();
   document.getElementById("view").replaceChildren(...[content].flat(Infinity).filter(Boolean));
   draw_charts();
+  bench_draw();
   render_inspector();
   update_titlebar_status();
 }
@@ -1302,9 +1322,13 @@ async function on_exit(report) {
   if (state.selected_game === report.entry_id && state.game_tab === "saves") state.backups = await invoke("list_backups", { entryId: report.entry_id });
   await console_refresh().catch(() => {});
   console_state.history = null;
+  Object.assign(bench, { list: null, selected: report.bench ?? bench.selected, detail: null });
+  const bottleneck = report.findings?.find((finding) => ["cpu-list-translation", "vram-pressure"].includes(finding.id));
   if (report.diagnosis.crashed || report.findings?.some((finding) => finding.severity === "error")) {
     state.view = "console";
     toast(`${report.game_name} fechou com erro. Veja a análise no Console.`, "error");
+  } else if (bottleneck) {
+    toast(`${report.game_name} encerrado. ${bottleneck.title}: veja em Biblioteca > Bench ou no Diagnóstico.`);
   } else {
     toast(`${report.game_name} encerrado após ${duration(report.session.duration_seconds)}.`);
   }

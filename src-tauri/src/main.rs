@@ -4,6 +4,7 @@
 mod adapters;
 mod advisor;
 mod archive;
+mod bench;
 mod catalog;
 mod components;
 mod console;
@@ -539,6 +540,11 @@ fn main() {
             console::console_load,
             console::console_report,
             console::console_reveal,
+            bench::bench_list,
+            bench::bench_load,
+            bench::bench_summary,
+            bench::bench_export,
+            bench::bench_reveal,
             adapters::graphics_action,
             refresh_hardware,
             locate_game,

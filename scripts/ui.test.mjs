@@ -17,13 +17,13 @@ const document = { createElement: (t) => new Element(t), createTextNode: (text) 
 const storage = new Map();
 const empty_console = { session: null, lines: [], total: 0, findings: [], crash_report: null, live: false };
 const window = { __TAURI__: { core: { invoke: async (command) => ({ console_snapshot: empty_console, console_history: [] })[command] }, event: {}, window: { getCurrentWindow: () => ({}) } }, localStorage: { getItem: (k) => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, v) } };
-const files = ["src/icons.js", "src/i18n.js", "src/studio.js", "src/components.js", "src/graphics.js", "src/mods.js", "src/shell.js", "src/setup.js", "src/console.js"];
+const files = ["src/icons.js", "src/i18n.js", "src/studio.js", "src/components.js", "src/graphics.js", "src/mods.js", "src/shell.js", "src/setup.js", "src/console.js", "src/bench.js"];
 const source = files.map((f) => readFileSync(f, "utf8")).join("\n") + "\n" + readFileSync("src/app.js", "utf8").split("start().catch")[0];
 
 function load(language = "pt-BR") {
   storage.set("hunit.language", language);
   const context = vm.createContext({ URL, document, window, queueMicrotask: () => {}, structuredClone, requestAnimationFrame: () => 0 });
-  return vm.runInContext(source + "\n;({desk,state,renderers,render_saves,runtime,graphics,setup,tr,console_state})", context);
+  return vm.runInContext(source + "\n;({desk,state,renderers,render_saves,runtime,graphics,setup,tr,console_state,bench})", context);
 }
 
 const catalog = JSON.parse(readFileSync("catalog/catalog.json"));
@@ -190,4 +190,38 @@ test("console shows the session, the analysis and the log", () => {
   english.console_state.lines = lines;
   english.console_state.history = [];
   assert.match(read(english, "console"), /How to fix/);
+});
+
+test("bench tab shows a recorded session, its usage and the processor finding", () => {
+  const ui = setup(load());
+  const finding = { id: "cpu-list-translation", severity: "warn", title: "Processador no limite: a tradução de listas disputa com o carregamento do mapa", cause: "Em 6 de 16 travadas durante o jogo, a camada esperou as threads que traduzem as listas.", fixes: ["No perfil do jogo (Biblioteca > Jogos > Perfis), em Variáveis de ambiente, adicione LARP_THIN_THREADS com valor 2."], evidence: ["6 de 16 travadas em jogo com thin_wait_ms de 10 ms ou mais; mediana 42.0 ms."], source: "VODKA · issues #1896 e #2342 (processadores de 6 núcleos)" };
+  const spread = (mean, max) => ({ mean, low: mean / 2, p95: max, max, samples: 600 });
+  const summary = { cpu: spread(92, 100), cpu_game: spread(82, 85), gpu: spread(74, 97), vram_mb: spread(8000, 9300), ram_mb: spread(12000, 12500), ram_game_mb: spread(4500, 4700), fps: null, cpu_saturated: 0.7, vram_full: 0, vram_total_mb: 12288, ram_total_mb: 16384 };
+  const layer = {
+    hitches: [{ at_ms: 5000, dt_ms: 88, thin_wait_ms: 42, prep_ms: 31, gpu_wait_ms: 3, pso_wait_ms: 0, draws: 12850 }], hitch_count: 16, world_hitch_count: 16, translator_hitch_count: 6,
+    memory: [{ at_ms: 30000, card_mb: 9100, budget_mb: 10600, target_mb: 10200, over_target_samples: 0, at_budget_samples: 0, window_refused: 0, level: 0, pc_ram_free_mb: 5318, pc_commit_free_mb: 9000 }],
+    pacing: [{ at_ms: 30000, frames: 540, median_ms: 52.6, p95_ms: 81.3, longest_ms: 105 }], translator_threads: 6, config_fit: "fits", errors: 0, warnings: 16,
+  };
+  const brief = { name: "1797232415-abc", game_name: "Local", profile_name: "Principal", runtime: "VODKA 0.7.6", started_at: 1797232415, duration_seconds: 900, exit_code: 0, exit_title: "Jogo encerrado normalmente", crashed: false, summary, findings: [finding], layer: { hitch_count: 16, world_hitch_count: 16, translator_hitch_count: 6 } };
+  const machine = { cpu: "AMD Ryzen 5 5500", logical_cores: 12, physical_cores: 6, ram_mb: 16384, commit_limit_mb: 40000, gpu: "NVIDIA GeForce RTX 3060", vram_mb: 12288, dxgi_budget_mb: 11366, driver: "32.0.15.9", windows: "Windows 11", windows_build: 26100, laptop: false, display: "1920x1080 60 Hz" };
+  const sample = { t: 0, cpu: 100, cpu_game: 82, gpu: 74, vram_mb: 7900, ram_mb: 12000, ram_game_mb: 4700, fps: null, cpu_mhz: null, gpu_mhz: null, gpu_temp_c: null, gpu_power_w: null };
+  ui.state.library_mode = "bench";
+  ui.bench.list = [brief];
+  ui.bench.selected = brief.name;
+  ui.bench.detail = { record: { ...brief, format: 1, log: "1797232415-abc.log", launcher_version: "0.6.4", entry_id: "abc", adapter: "vodka", forced_stop: false, machine, environment: [{ name: "LARP_THIN_THREADS", value: "2" }, { name: "TOKEN", value: null }], interval_seconds: 1, layer, frames: null }, samples: [sample], log_saved: true };
+  const text = read(ui, "library");
+  for (const expected of [/BENCH/, /Processador no limite/, /LARP_THIN_THREADS com valor 2/, /Exportar pacote/, /Abrir no Console/, /AMD Ryzen 5 5500/, /LARP_THIN_THREADS=2/, /TOKEN \(valor oculto\)/, /16 durante o jogo, 6 esperando a tradução de listas/, /19\.0 FPS/, /95% ou mais em 70% da sessão/]) {
+    assert.match(text, expected);
+  }
+  assert.doesNotMatch(text, /undefined|NaN|\[object Object\]/);
+
+  ui.bench.list = [];
+  ui.bench.detail = null;
+  assert.match(read(ui, "library"), /Nenhuma sessão gravada ainda/);
+
+  ui.state.checks = [];
+  ui.state.last_exit = { entry_id: "abc", game_name: "Local", diagnosis: { code_hex: "0x00000000", crashed: false, title: "Jogo encerrado normalmente", detail: "O processo terminou com código 0.", suggestions: [], faulting_module: null, confidence: "média" }, session: { duration_seconds: 900 }, findings: [finding], log: "1797232415-abc.log", bench: brief.name };
+  const diagnostics = read(ui, "diagnostics");
+  assert.match(diagnostics, /Processador no limite/);
+  assert.match(diagnostics, /Ver no Bench/);
 });

@@ -235,7 +235,7 @@ fn file_line(line: &Line) -> String {
 }
 
 /// A line of a saved session log back into a console line.
-fn parse_file_line(seq: u64, text: &str) -> Option<Line> {
+pub(crate) fn parse_file_line(seq: u64, text: &str) -> Option<Line> {
     let rest = text.strip_prefix('[')?;
     let (time, rest) = rest.split_once("] [")?;
     let (source, body) = rest.split_once("] ")?;
@@ -425,6 +425,13 @@ impl ConsoleManager {
         *guard == 0
     }
 
+    /// Writes what the session log has buffered, so the file can be read while it is open.
+    pub fn flush(&self) {
+        if let Some(file) = self.inner.lock().unwrap().file.as_mut() {
+            let _ = file.flush();
+        }
+    }
+
     /// Texts the runtime printed, oldest first, for the crash analysis.
     pub fn runtime_lines(&self) -> Vec<String> {
         self.inner
@@ -589,6 +596,33 @@ fn log_path(base: &Path, name: &str) -> Result<PathBuf, String> {
     path.is_file()
         .then_some(path)
         .ok_or_else(|| "Log não encontrado.".into())
+}
+
+/// The file of a saved session log.
+pub fn log_file(base: &Path, name: &str) -> Result<PathBuf, String> {
+    log_path(base, name)
+}
+
+/// Every line of a saved session log, oldest first, read whole (`load` keeps only the end).
+/// Continuation lines of a multi-line message are skipped.
+pub fn each_line(base: &Path, name: &str, mut each: impl FnMut(&Line)) -> Result<(), String> {
+    let file = File::open(log_path(base, name)?).map_err(|e| e.to_string())?;
+    let mut reader = BufReader::new(file);
+    let mut buffer = Vec::new();
+    let mut seq = 0;
+    loop {
+        buffer.clear();
+        match reader.read_until(b'\n', &mut buffer) {
+            Ok(0) | Err(_) => break,
+            Ok(_) => {}
+        }
+        let text = String::from_utf8_lossy(&buffer);
+        if let Some(line) = parse_file_line(seq, text.trim_end_matches(['\r', '\n'])) {
+            each(&line);
+            seq += 1;
+        }
+    }
+    Ok(())
 }
 
 pub fn history(base: &Path) -> Vec<LogFile> {

@@ -1,3 +1,4 @@
+use crate::bench;
 use crate::console::ConsoleManager;
 use crate::crash::{self, Finding};
 use crate::diagnostics::{self, ExitDiagnosis};
@@ -38,14 +39,19 @@ pub struct ExitReport {
     pub findings: Vec<Finding>,
     /// Name of the session log in `logs\`.
     pub log: String,
+    /// Name of the session's bench record in `bench\`, when it was saved.
+    pub bench: Option<String>,
 }
 
 /// What ran, for the analysis at the end of the session.
 struct Target {
     executable: String,
     adapter: Option<&'static str>,
+    /// The layer and its version, e.g. `VODKA 0.7.6`.
+    label: Option<String>,
     crash_log: Option<PathBuf>,
     log: String,
+    environment: Vec<crate::bench::Setting>,
 }
 
 /// The end of `crashes.log` when the runtime wrote it during this session.
@@ -257,13 +263,14 @@ fn finish_session(
         .crash_log
         .as_deref()
         .and_then(|path| crash_report(path, started_at));
-    let findings = if stopped {
+    let hardware = state.hardware();
+    let mut findings = if stopped {
         Vec::new()
     } else {
         let lines = console.runtime_lines();
-        let vendor = state
-            .hardware()
+        let vendor = hardware
             .primary_gpu
+            .as_ref()
             .map(|gpu| vendor_name(gpu.vendor));
         crash::analyze(&crash::Context {
             code: exit_code,
@@ -274,7 +281,55 @@ fn finish_session(
             vendor,
         })
     };
+    // The whole log, not only the lines still in memory: hitches from the start count too.
+    console.flush();
+    let layer = bench::LayerLog::from_log(state.base_directory(), &target.log);
+    let summary = bench::Summary::of(&stats.timeline);
+    findings.extend(bench::findings(
+        &layer,
+        &summary,
+        &bench::Context {
+            adapter: target.adapter,
+            logical_cores: hardware.cpu.logical_cores,
+            environment: &target.environment,
+        },
+    ));
     console.finish(exit_code, &diagnosis.title, findings.clone(), report);
+
+    let record = bench::Record {
+        format: 1,
+        name: bench::name_of(&target.log),
+        log: target.log.clone(),
+        launcher_version: env!("CARGO_PKG_VERSION").to_string(),
+        entry_id: entry.id.clone(),
+        game_name: entry.name.clone(),
+        profile_name: profile_name.to_string(),
+        runtime: target.label.clone(),
+        adapter: target.adapter.map(str::to_string),
+        started_at,
+        duration_seconds: session.duration_seconds,
+        exit_code,
+        exit_title: diagnosis.title.clone(),
+        crashed: diagnosis.crashed,
+        forced_stop: stopped,
+        machine: bench::Machine::of(&hardware),
+        environment: target.environment.clone(),
+        interval_seconds: stats.timeline.interval_seconds(),
+        summary,
+        layer,
+        findings: findings.iter().map(bench::Note::from).collect(),
+        frames: session.frames.clone(),
+    };
+    let saved = match bench::save(state.base_directory(), &record, &stats.timeline.samples) {
+        Ok(()) => Some(record.name),
+        Err(error) => {
+            console.push(
+                "launcher",
+                &format!("Bench da sessão não foi gravado: {error}"),
+            );
+            None
+        }
+    };
 
     let _ = app.emit(
         "game_exited",
@@ -286,6 +341,7 @@ fn finish_session(
             backup_note,
             findings,
             log: target.log.clone(),
+            bench: saved,
         },
     );
 }
@@ -380,8 +436,14 @@ pub fn launch(app: &AppHandle, entry_id: &str) -> Result<RunningGame, String> {
     let target = Target {
         executable,
         adapter: plan.as_ref().map(|p| p.adapter),
+        label: plan.as_ref().map(|p| p.label.clone()),
         crash_log: plan.as_ref().and_then(|p| p.crash_log.clone()),
         log,
+        environment: profile
+            .environment
+            .iter()
+            .map(|v| crate::bench::Setting::from_profile(&v.name, &v.value))
+            .collect(),
     };
     let running = RunningGame {
         entry_id: entry.id.clone(),
