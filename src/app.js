@@ -1323,7 +1323,7 @@ async function on_exit(report) {
   await console_refresh().catch(() => {});
   console_state.history = null;
   Object.assign(bench, { list: null, selected: report.bench ?? bench.selected, detail: null });
-  const bottleneck = report.findings?.find((finding) => ["cpu-list-translation", "vram-pressure"].includes(finding.id));
+  const bottleneck = report.findings?.find((finding) => ["ram-shader-compile", "cpu-list-translation", "vram-pressure"].includes(finding.id));
   if (report.diagnosis.crashed || report.findings?.some((finding) => finding.severity === "error")) {
     state.view = "console";
     toast(`${report.game_name} fechou com erro. Veja a análise no Console.`, "error");

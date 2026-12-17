@@ -228,10 +228,23 @@ test("bench tab shows a recorded session, its usage and the processor finding", 
   ui.bench.selected = brief.name;
   ui.bench.detail = { record: { ...brief, format: 1, log: "1797232415-abc.log", launcher_version: "0.6.4", entry_id: "abc", adapter: "vodka", forced_stop: false, machine, environment: [{ name: "LARP_THIN_THREADS", value: "2" }, { name: "TOKEN", value: null }], interval_seconds: 1, layer, frames: null }, samples: [sample], log_saved: true };
   const text = read(ui, "library");
-  for (const expected of [/BENCH/, /Processador no limite/, /LARP_THIN_THREADS com valor 2/, /Exportar pacote/, /Abrir no Console/, /AMD Ryzen 5 5500/, /LARP_THIN_THREADS=2/, /TOKEN \(valor oculto\)/, /16 durante o jogo, 6 esperando a tradução de listas/, /19\.0 FPS/, /95% ou mais em 70% da sessão/]) {
+  for (const expected of [/BENCH/, /Processador no limite/, /LARP_THIN_THREADS com valor 2/, /Exportar pacote/, /Abrir no Console/, /AMD Ryzen 5 5500/, /LARP_THIN_THREADS=2/, /TOKEN \(valor oculto\)/, /16 durante o jogo: 0 compilando shader, 6 esperando a tradução de listas/, /19\.0 FPS/, /95% ou mais em 70% da sessão/, /sem pausa registrada/]) {
     assert.match(text, expected);
   }
   assert.doesNotMatch(text, /undefined|NaN|\[object Object\]/);
+
+  // Shader compiles while the layer paused its preload for lack of free memory.
+  Object.assign(layer, {
+    hitches: [...layer.hitches, { at_ms: 70000, dt_ms: 4189.5, thin_wait_ms: 4005.8, prep_ms: 34.7, gpu_wait_ms: 0, pso_wait_ms: 20849.1, draws: 4025 }],
+    compile_hitch_count: 7, compile_hitch_ms: 29326.5, compile_hitch_paused: 6, shader_stalls: 244, shader_stall_longest_ms: 817,
+    preload_pauses: [{ from_ms: 26185, to_ms: 677249, floor_mb: 2048, free_mb: 1523 }], preload_floor_low_mb: 2048, preload_floor_high_mb: 4096,
+    compile_throttle: { at_ms: 26130, free_mb: 1522, workers: 2 }, lowest_free_mb: 884, last_ms: 1000000,
+  });
+  const compiled = read(ui, "library");
+  for (const expected of [/16 durante o jogo: 7 compilando shader, 6 esperando a tradução de listas/, /Compilando shader\s+29\.3 s travado/, /6 com a pré-compilação pausada · 244 compilações no meio do desenho, a mais longa de 817 ms/, /pausada por falta de RAM: 10 min 51 s, a partir de 0:26/, /menor RAM livre registrada: 884 MB/]) {
+    assert.match(compiled, expected);
+  }
+  assert.doesNotMatch(compiled, /undefined|NaN|\[object Object\]/);
 
   ui.bench.list = [];
   ui.bench.detail = null;

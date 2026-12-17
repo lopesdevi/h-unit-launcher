@@ -239,6 +239,42 @@ impl Hitch {
         self.thin_wait_ms
             .is_some_and(|wait| wait >= translator_wait_ms)
     }
+
+    /// The frame waited for a pipeline compile. The translator threads compile what their
+    /// lists need, so these frames also show a translator wait: that wait is the compile,
+    /// not processor contention.
+    fn compiling(&self) -> bool {
+        self.pso_wait_ms.is_some_and(|wait| wait > 0.0)
+    }
+}
+
+/// `pipelines: graphics preload admission changed tier=N paused=true floor_mb=N
+/// headroom_mb=Some((commit, physical))`: the layer stops precompiling pipelines in the
+/// background while Windows has less free memory than the floor.
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+pub struct PreloadPause {
+    pub from_ms: u64,
+    /// `None` while the layer had not resumed when the session ended.
+    pub to_ms: Option<u64>,
+    /// Free memory the layer asked for when it paused.
+    pub floor_mb: Option<u64>,
+    /// Lowest free physical memory it saw during the pause.
+    pub free_mb: Option<u64>,
+}
+
+impl PreloadPause {
+    fn length_ms(&self, end_ms: u64) -> u64 {
+        self.to_ms.unwrap_or(end_ms).saturating_sub(self.from_ms)
+    }
+}
+
+/// `host pipeline workers: low Windows memory headroom, throttling bulk compile
+/// avail_phys_mb=N workers=N`.
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+pub struct CompileThrottle {
+    pub at_ms: u64,
+    pub free_mb: Option<u64>,
+    pub workers: Option<u64>,
 }
 
 /// `card memory summary` of the larp-based layers (LarpCity PR #5691).
@@ -278,12 +314,34 @@ pub struct Pacing {
 }
 
 /// What a larp-based layer logged about frames and memory during a session.
+/// Fields added after 0.6.5 default when an older record is read.
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
 pub struct LayerLog {
     pub hitches: Vec<Hitch>,
     pub hitch_count: u32,
     pub world_hitch_count: u32,
+    /// Gameplay hitches waiting on the list translator threads without a pipeline compile:
+    /// processor contention. (Records from 0.6.5 also counted compiles here.)
     pub translator_hitch_count: u32,
+    /// Gameplay hitches waiting on a pipeline compile.
+    pub compile_hitch_count: u32,
+    /// Their frame times added up.
+    pub compile_hitch_ms: f64,
+    /// Of those, the ones that came while the pipeline preload was paused.
+    pub compile_hitch_paused: u32,
+    /// `pipeline: stall on draw/dispatch ms=N`: a draw waited for its pipeline to compile.
+    pub shader_stalls: u32,
+    pub shader_stall_longest_ms: u64,
+    pub preload_pauses: Vec<PreloadPause>,
+    /// Lowest and highest `floor_mb` of the preload tiers (2048 and 4096 on VODKA 0.7.6).
+    pub preload_floor_low_mb: Option<u64>,
+    pub preload_floor_high_mb: Option<u64>,
+    pub compile_throttle: Option<CompileThrottle>,
+    /// Lowest free physical memory any layer line reported.
+    pub lowest_free_mb: Option<u64>,
+    /// Time of the last layer line, to close a pause still open at the end.
+    pub last_ms: u64,
     pub memory: Vec<CardMemory>,
     pub pacing: Vec<Pacing>,
     /// `deferred lists: ... threads=N`: the layer's list translator threads.
@@ -322,8 +380,42 @@ fn after(text: &str, marker: &str) -> Option<f32> {
     digits.parse().ok().filter(|v: &f32| v.is_finite())
 }
 
+/// The physical half of `headroom_mb=Some((commit, physical))`.
+fn headroom_physical(text: &str) -> Option<u64> {
+    let marker = "headroom_mb=Some((";
+    let rest = &text[text.find(marker)? + marker.len()..];
+    rest.split("))")
+        .next()?
+        .split(',')
+        .nth(1)?
+        .trim()
+        .parse()
+        .ok()
+}
+
 impl LayerLog {
+    fn preload_paused(&self) -> bool {
+        self.preload_pauses
+            .last()
+            .is_some_and(|p| p.to_ms.is_none())
+    }
+
+    fn note_free(&mut self, free_mb: Option<u64>) {
+        if let Some(free) = free_mb {
+            self.lowest_free_mb = Some(self.lowest_free_mb.map_or(free, |low| low.min(free)));
+        }
+    }
+
+    /// Total time the preload stayed paused, closing an open pause at the last line.
+    pub fn paused_ms(&self) -> u64 {
+        self.preload_pauses
+            .iter()
+            .map(|p| p.length_ms(self.last_ms))
+            .sum()
+    }
+
     pub fn read(&mut self, at_ms: u64, level: &str, text: &str) {
+        self.last_ms = self.last_ms.max(at_ms);
         match level {
             "error" => self.errors += 1,
             "warn" => self.warnings += 1,
@@ -345,14 +437,67 @@ impl LayerLog {
             self.hitch_count += 1;
             if hitch.in_world() {
                 self.world_hitch_count += 1;
-                if hitch.translating() {
+                if hitch.compiling() {
+                    self.compile_hitch_count += 1;
+                    self.compile_hitch_ms += f64::from(hitch.dt_ms);
+                    if self.preload_paused() {
+                        self.compile_hitch_paused += 1;
+                    }
+                } else if hitch.translating() {
                     self.translator_hitch_count += 1;
                 }
             }
             if self.hitches.len() < most_events {
                 self.hitches.push(hitch);
             }
+        } else if text.contains("pipeline: stall on draw/dispatch") {
+            self.shader_stalls += 1;
+            if let Some(ms) = whole(text, "ms") {
+                self.shader_stall_longest_ms = self.shader_stall_longest_ms.max(ms);
+            }
+        } else if text.contains("graphics preload admission changed") {
+            let free = headroom_physical(text);
+            let floor = whole(text, "floor_mb");
+            self.note_free(free);
+            if let Some(floor) = floor {
+                self.preload_floor_low_mb =
+                    Some(self.preload_floor_low_mb.map_or(floor, |f| f.min(floor)));
+                self.preload_floor_high_mb =
+                    Some(self.preload_floor_high_mb.map_or(floor, |f| f.max(floor)));
+            }
+            let paused = field(text, "paused") == Some("true");
+            if self.preload_paused() {
+                if let Some(open) = self.preload_pauses.last_mut() {
+                    if paused {
+                        // A higher tier paused too: same pause, lowest free memory kept.
+                        open.free_mb = match (open.free_mb, free) {
+                            (Some(a), Some(b)) => Some(a.min(b)),
+                            (a, b) => a.or(b),
+                        };
+                    } else {
+                        open.to_ms = Some(at_ms);
+                    }
+                }
+            } else if paused && self.preload_pauses.len() < most_events {
+                self.preload_pauses.push(PreloadPause {
+                    from_ms: at_ms,
+                    to_ms: None,
+                    floor_mb: floor,
+                    free_mb: free,
+                });
+            }
+        } else if text.contains("low Windows memory headroom") {
+            let free = whole(text, "avail_phys_mb");
+            self.note_free(free);
+            if self.compile_throttle.is_none() {
+                self.compile_throttle = Some(CompileThrottle {
+                    at_ms,
+                    free_mb: free,
+                    workers: whole(text, "workers"),
+                });
+            }
         } else if text.contains("card memory summary") {
+            self.note_free(whole(text, "pc_ram_free_mb"));
             if self.memory.len() < most_events {
                 self.memory.push(CardMemory {
                     at_ms,
@@ -437,9 +582,149 @@ fn median(mut values: Vec<f32>) -> Option<f32> {
     Some(values[values.len() / 2])
 }
 
-/// Where the session ran out of processor or card memory, from the layer's own log.
+/// Session time as m:ss (h:mm:ss past an hour).
+fn clock(ms: u64) -> String {
+    let seconds = ms / 1000;
+    if seconds >= 3600 {
+        format!(
+            "{}:{:02}:{:02}",
+            seconds / 3600,
+            seconds % 3600 / 60,
+            seconds % 60
+        )
+    } else {
+        format!("{}:{:02}", seconds / 60, seconds % 60)
+    }
+}
+
+fn whole_gigabytes(megabytes: u64) -> String {
+    format!("{:.0} GB", megabytes as f64 / 1024.0)
+}
+
+/// Most compile hitches came while the layer had stopped precompiling for lack of free
+/// memory: the shaders were compiled at the moment the game needed them.
+fn shader_compile_finding(layer: &LayerLog, summary: &Summary) -> Option<Finding> {
+    let (compiles, paused) = (layer.compile_hitch_count, layer.compile_hitch_paused);
+    if compiles < 5 || paused * 2 < compiles || layer.preload_pauses.is_empty() {
+        return None;
+    }
+    let throttle = layer
+        .compile_throttle
+        .as_ref()
+        .and_then(|t| t.workers)
+        .map(|w| format!(" e reduziu a compilação em segundo plano para {w} threads"))
+        .unwrap_or_default();
+    let cause = format!(
+        "Com pouca memória livre no Windows, a camada pausou a pré-compilação de shaders{throttle}. Os shaders que o jogo pede passam a ser compilados na hora em que aparecem, e o quadro espera: em {compiles} travadas durante o jogo ({paused} delas com a pré-compilação pausada), o jogo parou para compilar, somando {:.1} s travado.",
+        layer.compile_hitch_ms / 1000.0
+    );
+    let mut evidence = Vec::new();
+    let total = layer.paused_ms();
+    if let Some(longest) = layer
+        .preload_pauses
+        .iter()
+        .max_by_key(|p| p.length_ms(layer.last_ms))
+    {
+        let until = longest
+            .to_ms
+            .map(clock)
+            .unwrap_or_else(|| "o fim da sessão".to_string());
+        let times = if layer.preload_pauses.len() > 1 {
+            format!(
+                " ({} vezes, {} no total)",
+                layer.preload_pauses.len(),
+                minutes(total / 1000)
+            )
+        } else {
+            String::new()
+        };
+        let free = match (longest.free_mb, longest.floor_mb) {
+            (Some(free), Some(floor)) => {
+                format!(": o Windows tinha {free} MB livres e a camada pede pelo menos {floor} MB")
+            }
+            (Some(free), None) => format!(": o Windows tinha {free} MB livres"),
+            _ => String::new(),
+        };
+        evidence.push(format!(
+            "Pré-compilação pausada por {}, de {} a {until}{times}{free}.",
+            minutes(longest.length_ms(layer.last_ms) / 1000),
+            clock(longest.from_ms)
+        ));
+    }
+    if let Some(t) = &layer.compile_throttle {
+        if let (Some(workers), Some(free)) = (t.workers, t.free_mb) {
+            evidence.push(format!(
+                "Compilação em segundo plano reduzida para {workers} threads em {}, com {free} MB livres.",
+                clock(t.at_ms)
+            ));
+        }
+    }
+    if let Some(worst) = layer
+        .hitches
+        .iter()
+        .filter(|h| h.in_world() && h.compiling())
+        // The first of equally long frames, the easiest to find on the timeline.
+        .reduce(|worst, h| if h.dt_ms > worst.dt_ms { h } else { worst })
+    {
+        evidence.push(format!(
+            "Pior: quadro de {:.0} ms esperando a compilação de shader, em {}.",
+            worst.dt_ms,
+            clock(worst.at_ms)
+        ));
+    }
+    if layer.shader_stalls > 0 {
+        evidence.push(format!(
+            "{} compilações no meio do desenho; a mais longa levou {} ms.",
+            layer.shader_stalls, layer.shader_stall_longest_ms
+        ));
+    }
+    if let (Some(ram), true) = (summary.ram_mb, summary.ram_total_mb > 0) {
+        evidence.push(format!(
+            "RAM do PC em uso: média {} e pico {} de {}.",
+            gigabytes(ram.mean),
+            gigabytes(ram.max),
+            gigabytes(summary.ram_total_mb as f32)
+        ));
+    }
+    if let Some(free) = layer.lowest_free_mb {
+        evidence.push(format!(
+            "Menor RAM livre registrada pela camada: {free} MB."
+        ));
+    }
+
+    let mut fixes = vec![match (layer.preload_floor_low_mb, layer.preload_floor_high_mb) {
+        (Some(low), Some(high)) => format!(
+            "Antes de jogar, feche navegador, Discord, outros launchers e overlays. Deixe pelo menos {} livres com o jogo aberto: abaixo de {} a camada pausa a pré-compilação de shaders.",
+            whole_gigabytes(high.max(low * 2)),
+            whole_gigabytes(low)
+        ),
+        _ => "Antes de jogar, feche navegador, Discord, outros launchers e overlays, para sobrar memória livre com o jogo aberto.".to_string(),
+    }];
+    if summary.ram_total_mb > 0 && summary.ram_total_mb <= 16_896 {
+        fixes.push(format!(
+            "Com {} de RAM, o jogo e o Windows encostam no limite. O upgrade que mais ajuda é ir para 32 GB.",
+            gigabytes(summary.ram_total_mb as f32)
+        ));
+    }
+    fixes.push(
+        "Rode outra sessão depois de liberar memória e compare no Bench: com a RAM livre acima do piso, a pré-compilação não pausa."
+            .to_string(),
+    );
+    Some(Finding {
+        id: "ram-shader-compile",
+        severity: "warn",
+        title: "RAM no limite: os shaders passam a ser compilados durante o jogo".to_string(),
+        cause,
+        fixes,
+        evidence,
+        source: "Log da camada (graphics preload admission, stall on draw/dispatch)",
+    })
+}
+
+/// Where the session ran out of memory, processor or card memory, from the layer's own log.
 pub fn findings(layer: &LayerLog, summary: &Summary, context: &Context) -> Vec<Finding> {
     let mut found = Vec::new();
+    found.extend(shader_compile_finding(layer, summary));
     let pressured: Vec<&CardMemory> = layer.memory.iter().filter(|m| m.pressured()).collect();
     let (world, translating) = (layer.world_hitch_count, layer.translator_hitch_count);
 
@@ -447,7 +732,7 @@ pub fn findings(layer: &LayerLog, summary: &Summary, context: &Context) -> Vec<F
         let waiting: Vec<&Hitch> = layer
             .hitches
             .iter()
-            .filter(|h| h.in_world() && h.translating())
+            .filter(|h| h.in_world() && h.translating() && !h.compiling())
             .collect();
         let wait = median(waiting.iter().filter_map(|h| h.thin_wait_ms).collect());
         let threads = layer
@@ -463,12 +748,20 @@ pub fn findings(layer: &LayerLog, summary: &Summary, context: &Context) -> Vec<F
             "Em {translating} de {world} travadas durante o jogo, a camada esperou as threads que traduzem as listas de comandos da placa de vídeo. {processor}, essas threads{threads} disputam o processador com o carregamento do mapa, que chega atrasado: chão, ruas e objetos aparecem tarde ou somem por um instante, e o jogo trava enquanto alcança."
         );
         let mut evidence = vec![format!(
-            "{translating} de {world} travadas em jogo com thin_wait_ms de {translator_wait_ms:.0} ms ou mais{}.",
+            "{translating} de {world} travadas em jogo com thin_wait_ms de {translator_wait_ms:.0} ms ou mais, sem compilação de shader{}.",
             wait.map(|w| format!("; mediana {w:.1} ms")).unwrap_or_default()
         )];
-        if let Some(worst) = waiting.iter().max_by(|a, b| a.dt_ms.total_cmp(&b.dt_ms)) {
+        // The frame that waited longest on the translator shows the contention best; the
+        // longest frame overall may have stalled on something else.
+        let wait_of = |h: &Hitch| h.thin_wait_ms.unwrap_or(0.0);
+        if let Some(worst) =
+            waiting
+                .iter()
+                .copied()
+                .reduce(|top, h| if wait_of(h) > wait_of(top) { h } else { top })
+        {
             evidence.push(format!(
-                "Pior: quadro de {:.0} ms com {:.0} ms de espera pela tradução{}.",
+                "Maior espera: quadro de {:.0} ms com {:.0} ms de espera pela tradução{}.",
                 worst.dt_ms,
                 worst.thin_wait_ms.unwrap_or(0.0),
                 worst
@@ -679,6 +972,8 @@ pub struct Counts {
     pub world_hitch_count: u32,
     #[serde(default)]
     pub translator_hitch_count: u32,
+    #[serde(default)]
+    pub compile_hitch_count: u32,
 }
 
 #[derive(Serialize)]
@@ -973,9 +1268,37 @@ pub fn summary_text(record: &Record) -> String {
             ));
         }
         out.push(format!(
-            "  Travadas registradas: {} · durante o jogo: {} · esperando tradução de listas: {}",
-            layer.hitch_count, layer.world_hitch_count, layer.translator_hitch_count
+            "  Travadas registradas: {} · durante o jogo: {} · esperando tradução de listas: {} · esperando compilação de shader: {}",
+            layer.hitch_count,
+            layer.world_hitch_count,
+            layer.translator_hitch_count,
+            layer.compile_hitch_count
         ));
+        if layer.compile_hitch_count > 0 {
+            out.push(format!(
+                "    compilando shader: {:.1} s travado; {} com a pré-compilação pausada",
+                layer.compile_hitch_ms / 1000.0,
+                layer.compile_hitch_paused
+            ));
+        }
+        if layer.shader_stalls > 0 {
+            out.push(format!(
+                "  Compilações no meio do desenho: {} · a mais longa: {} ms",
+                layer.shader_stalls, layer.shader_stall_longest_ms
+            ));
+        }
+        if let Some(first) = layer.preload_pauses.first() {
+            out.push(format!(
+                "  Pré-compilação de shaders pausada por falta de RAM: {} no total, a partir de {}",
+                minutes(layer.paused_ms() / 1000),
+                clock(first.from_ms)
+            ));
+        }
+        if let Some(free) = layer.lowest_free_mb {
+            out.push(format!(
+                "  Menor RAM livre registrada pela camada: {free} MB"
+            ));
+        }
         if let Some(threads) = layer.translator_threads {
             out.push(format!("  Threads de tradução de listas: {threads}"));
         }
@@ -1241,6 +1564,207 @@ mod tests {
             environment: &none,
         };
         assert!(findings(&layer(&lines), &summary, &context).is_empty());
+    }
+
+    // Lines from a VODKA 0.7.6 session on a Ryzen 5 5500 with 16 GB of RAM (2026-12-16).
+    const compile_hitch_line: &str = "2026-12-16T20:44:07.404335Z  WARN larp_gpu::host: hitch: frame interval exceeded threshold dt_ms=4189.5 present_ms=0.7 dlssfg_ms=0.0 prep_ms=34.7 pre_prep_ms=13.1 gpu_wait_ms=0.0 thin_wait_ms=4005.8 reflex_ms=0.0 frame_wait_ms=0.0 heapfeed_ms=0.0 pso_wait_ms=20849.1 copies_ms=0.2 copies_mb=0.29 copyback_ms=0.1 copyback_mb=0.00 draws=4025 making=278";
+    const contention_line: &str = "2026-12-16T20:44:09.301540Z  WARN larp_gpu::host: hitch: frame interval exceeded threshold dt_ms=86.0 present_ms=0.6 dlssfg_ms=0.0 prep_ms=6.6 pre_prep_ms=1.0 gpu_wait_ms=0.0 thin_wait_ms=68.1 reflex_ms=22.2 frame_wait_ms=0.0 heapfeed_ms=0.0 pso_wait_ms=0.0 copies_ms=0.1 copies_mb=0.37 copyback_ms=0.0 copyback_mb=0.00 draws=4361 making=278";
+    const throttle_line: &str = "2026-12-16T20:43:23.539163Z  WARN larp_gpu::pipeline::make: host pipeline workers: low Windows memory headroom, throttling bulk compile avail_commit_mb=21209 avail_phys_mb=1522 workers=2";
+    const paused_line: &str = "2026-12-16T20:43:23.593400Z  INFO larp_gpu::pipeline::make: pipelines: graphics preload admission changed tier=1 paused=true floor_mb=2048 headroom_mb=Some((21207, 1523))";
+    const paused_more_line: &str = "2026-12-16T20:43:25.838455Z  INFO larp_gpu::pipeline::make: pipelines: graphics preload admission changed tier=2 paused=true floor_mb=4096 headroom_mb=Some((21358, 1709))";
+    const resumed_line: &str = "2026-12-16T20:54:14.646050Z  INFO larp_gpu::pipeline::make: pipelines: graphics preload admission changed tier=1 paused=false floor_mb=2048 headroom_mb=Some((13568, 2616))";
+    const stall_line: &str = "2026-12-16T20:43:58.334132Z  INFO larp_gpu::pipeline::make: pipeline: stall on draw/dispatch ms=75 kind=\"bake\" rts=0 made_here=true frame=3132 being_made=0 shaders=[mesh d4111a6e6ea49d91, pixel c0a7fe77b1862e10] key=7e437bddc27121a6a99a7ed887a88426 prior_draw=true tier=1 warmed=true";
+
+    fn timed(lines: &[(u64, &str)]) -> LayerLog {
+        let mut layer = LayerLog::default();
+        for (at_ms, line) in lines {
+            layer.read(*at_ms, console::level(line), line);
+        }
+        layer
+    }
+
+    #[test]
+    fn shader_compiles_under_low_ram_are_told_apart() {
+        let mut lines = vec![
+            (26_130, throttle_line),
+            (26_185, paused_line),
+            (28_430, paused_more_line),
+            (60_925, stall_line),
+        ];
+        lines.extend((0..6).map(|i| (70_000 + i * 1_000, compile_hitch_line)));
+        lines.extend((0..6).map(|i| (80_000 + i * 1_000, contention_line)));
+        lines.push((677_249, resumed_line));
+        lines.push((700_000, compile_hitch_line));
+        lines.push((1_000_000, pacing_line));
+        let log = timed(&lines);
+        assert_eq!(log.world_hitch_count, 13);
+        assert_eq!(log.compile_hitch_count, 7);
+        assert_eq!(log.compile_hitch_paused, 6);
+        assert_eq!(
+            log.translator_hitch_count, 6,
+            "the compile frames also wait on the translator, but are not counted as contention"
+        );
+        assert_eq!(
+            log.preload_pauses,
+            vec![PreloadPause {
+                from_ms: 26_185,
+                to_ms: Some(677_249),
+                floor_mb: Some(2_048),
+                free_mb: Some(1_523),
+            }]
+        );
+        assert_eq!(
+            (log.preload_floor_low_mb, log.preload_floor_high_mb),
+            (Some(2_048), Some(4_096))
+        );
+        assert_eq!(log.paused_ms(), 651_064);
+        assert_eq!(
+            log.compile_throttle,
+            Some(CompileThrottle {
+                at_ms: 26_130,
+                free_mb: Some(1_522),
+                workers: Some(2),
+            })
+        );
+        assert_eq!(log.lowest_free_mb, Some(1_522));
+        assert_eq!((log.shader_stalls, log.shader_stall_longest_ms), (1, 75));
+        assert_eq!(headroom_physical(resumed_line), Some(2_616));
+
+        let mut timeline = Timeline::default();
+        for t in 0..4 {
+            timeline.push(&sample(98.0, 7_000), None, t);
+        }
+        let summary = Summary::of(&timeline);
+        let none = Vec::new();
+        let context = Context {
+            adapter: Some("vodka"),
+            logical_cores: 12,
+            environment: &none,
+        };
+        let found = findings(&log, &summary, &context);
+        let ids: Vec<&str> = found.iter().map(|f| f.id).collect();
+        assert_eq!(ids, ["ram-shader-compile", "cpu-list-translation"]);
+        let ram = &found[0];
+        assert!(
+            ram.cause
+                .contains("em 7 travadas durante o jogo (6 delas com a pré-compilação pausada)"),
+            "{}",
+            ram.cause
+        );
+        assert!(
+            ram.cause.contains("para 2 threads") && ram.cause.contains("29.3 s travado"),
+            "{}",
+            ram.cause
+        );
+        assert_eq!(
+            ram.evidence[0],
+            "Pré-compilação pausada por 10 min 51 s, de 0:26 a 11:17: o Windows tinha 1523 MB livres e a camada pede pelo menos 2048 MB."
+        );
+        assert!(ram
+            .evidence
+            .iter()
+            .any(|e| e == "Pior: quadro de 4190 ms esperando a compilação de shader, em 1:10."));
+        assert!(ram
+            .evidence
+            .iter()
+            .any(|e| e == "Menor RAM livre registrada pela camada: 1522 MB."));
+        assert!(
+            ram.fixes[0].contains("pelo menos 4 GB livres")
+                && ram.fixes[0].contains("abaixo de 2 GB"),
+            "{}",
+            ram.fixes[0]
+        );
+        assert!(
+            ram.fixes[1].contains("32 GB"),
+            "16 GB of RAM: {}",
+            ram.fixes[1]
+        );
+        assert!(
+            found[1].evidence[0].starts_with("6 de 13 travadas")
+                && found[1].evidence[0].contains("sem compilação de shader")
+        );
+        assert!(
+            found[1].evidence[1].contains("quadro de 86 ms"),
+            "the worst contention frame is not a compile: {}",
+            found[1].evidence[1]
+        );
+
+        // Compiles with the preload running: a first visit, not a memory problem.
+        let calm: Vec<(u64, &str)> = (0..8).map(|i| (i * 1_000, compile_hitch_line)).collect();
+        assert!(shader_compile_finding(&timed(&calm), &summary).is_none());
+        // A pause that never ends runs to the last line.
+        let open = timed(&[(1_000, paused_line), (31_000, pacing_line)]);
+        assert_eq!(open.paused_ms(), 30_000);
+        // A record saved by 0.6.5 still reads.
+        let old: LayerLog = serde_json::from_str(r#"{"hitches":[],"hitch_count":2,"world_hitch_count":2,"translator_hitch_count":2,"memory":[],"pacing":[],"translator_threads":6,"config_fit":null,"errors":0,"warnings":0}"#).unwrap();
+        assert_eq!((old.hitch_count, old.compile_hitch_count), (2, 0));
+    }
+
+    /// Re-reads the console.log of an exported bench package with this version's parser:
+    /// HUNIT_BENCH_LOG=<console.log> cargo test replay_exported_log -- --ignored --nocapture
+    /// The sessao.json beside it supplies the usage summary and the profile. With
+    /// HUNIT_BENCH_OUT=<file.json>, also writes the reprocessed layer and findings.
+    #[test]
+    #[ignore = "reads an exported package"]
+    fn replay_exported_log() {
+        let path = PathBuf::from(std::env::var("HUNIT_BENCH_LOG").expect("HUNIT_BENCH_LOG"));
+        let text = fs::read_to_string(&path).unwrap();
+        let mut layer = LayerLog::default();
+        for (seq, line) in text.lines().enumerate() {
+            if let Some(line) = console::parse_file_line(seq as u64, line) {
+                if matches!(line.source, "stdout" | "stderr") {
+                    layer.read(line.at_ms, line.level, &line.text);
+                }
+            }
+        }
+        // The package's sessao.json carries the usage summary, the layer and the profile.
+        let record: Option<Record> = path
+            .parent()
+            .and_then(|folder| fs::read(folder.join("sessao.json")).ok())
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok());
+        let summary = record
+            .as_ref()
+            .map(|r| r.summary.clone())
+            .unwrap_or_default();
+        let environment = record
+            .as_ref()
+            .map(|r| r.environment.clone())
+            .unwrap_or_default();
+        let context = Context {
+            adapter: record
+                .as_ref()
+                .and_then(|r| r.adapter.as_deref())
+                .or(Some("vodka")),
+            logical_cores: record.as_ref().map_or(12, |r| r.machine.logical_cores),
+            environment: &environment,
+        };
+        println!(
+            "world {} · compile {} ({:.1} s, {} paused) · translator {} · stalls {} (longest {} ms) · paused {} ms · lowest free {:?} MB",
+            layer.world_hitch_count,
+            layer.compile_hitch_count,
+            layer.compile_hitch_ms / 1000.0,
+            layer.compile_hitch_paused,
+            layer.translator_hitch_count,
+            layer.shader_stalls,
+            layer.shader_stall_longest_ms,
+            layer.paused_ms(),
+            layer.lowest_free_mb
+        );
+        let found = findings(&layer, &summary, &context);
+        if let Ok(out) = std::env::var("HUNIT_BENCH_OUT") {
+            let notes: Vec<Note> = found.iter().map(Note::from).collect();
+            let json = serde_json::json!({ "layer": layer, "findings": notes });
+            fs::write(out, serde_json::to_vec_pretty(&json).unwrap()).unwrap();
+        }
+        for f in found {
+            println!("\n## {} · {}\n{}", f.id, f.title, f.cause);
+            for e in &f.evidence {
+                println!("  > {e}");
+            }
+            for x in &f.fixes {
+                println!("  - {x}");
+            }
+        }
     }
 
     #[test]

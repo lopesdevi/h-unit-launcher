@@ -152,8 +152,13 @@ function bench_timeline(record, samples) {
   bench_charts.clear();
   const s = record.summary;
   const span = Math.max(record.duration_seconds, samples.at(-1)?.t ?? 0, 1);
-  const hitches = record.layer.hitches.map((hitch) => ({ t: hitch.at_ms / 1000, color: hitch.thin_wait_ms >= 10 ? "#f87171" : "rgba(251,191,36,0.7)" }));
-  const legend_hitches = hitches.length ? [["#f87171", "travada esperando tradução"], ["rgba(251,191,36,0.7)", "outra travada"]] : [];
+  // A frame that waited for a pipeline compile also shows a translator wait (the translator
+  // threads compile): mark it as a compile, not as processor contention.
+  const kinds = [["#60a5fa", "travada compilando shader"], ["#f87171", "travada esperando tradução"], ["rgba(251,191,36,0.7)", "outra travada"]];
+  const kind_of = (hitch) => (hitch.pso_wait_ms > 0 ? 0 : hitch.thin_wait_ms >= 10 ? 1 : 2);
+  const hitches = record.layer.hitches.map((hitch) => ({ t: hitch.at_ms / 1000, color: kinds[kind_of(hitch)][0] }));
+  const present = new Set(record.layer.hitches.map(kind_of));
+  const legend_hitches = kinds.filter((_, index) => present.has(index));
   const vram_total = s.vram_total_mb || 1;
   let fps_points = samples.filter((sample) => sample.fps !== null).map((sample) => [sample.t, sample.fps]);
   let fps_source = "PresentMon";
@@ -245,6 +250,17 @@ function bench_draw() {
   }
 }
 
+/// How long the layer stopped precompiling shaders for lack of free memory.
+function bench_preload(layer) {
+  const pauses = layer.preload_pauses ?? [];
+  if (!pauses.length) return "sem pausa registrada";
+  const end = layer.last_ms ?? 0;
+  const total = pauses.reduce((sum, p) => sum + Math.max(0, (p.to_ms ?? end) - p.from_ms), 0) / 1000;
+  const clock = (ms) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}`;
+  const length = total >= 60 ? `${Math.floor(total / 60)} min ${String(Math.round(total % 60)).padStart(2, "0")} s` : `${Math.round(total)} s`;
+  return `pausada por falta de RAM: ${length}, a partir de ${clock(pauses[0].from_ms)}`;
+}
+
 function bench_layer_sheet(layer) {
   if (!layer.hitch_count && !layer.memory.length && !layer.pacing.length && layer.translator_threads === null) return null;
   const median = bench_median(layer.pacing.map((p) => p.median_ms));
@@ -253,7 +269,9 @@ function bench_layer_sheet(layer) {
     "Log da camada",
     "O que a própria camada registrou sobre quadros e memória.",
     sheet([
-      ["Travadas registradas", String(layer.hitch_count), `${layer.world_hitch_count} durante o jogo, ${layer.translator_hitch_count} esperando a tradução de listas`],
+      ["Travadas registradas", String(layer.hitch_count), `${layer.world_hitch_count} durante o jogo: ${layer.compile_hitch_count ?? 0} compilando shader, ${layer.translator_hitch_count} esperando a tradução de listas`],
+      ...((layer.compile_hitch_count ?? 0) > 0 ? [["Compilando shader", `${((layer.compile_hitch_ms ?? 0) / 1000).toFixed(1)} s travado`, `${layer.compile_hitch_paused ?? 0} com a pré-compilação pausada · ${layer.shader_stalls ?? 0} compilações no meio do desenho, a mais longa de ${layer.shader_stall_longest_ms ?? 0} ms`]] : []),
+      ["Pré-compilação de shaders", bench_preload(layer), layer.lowest_free_mb == null ? null : `menor RAM livre registrada: ${layer.lowest_free_mb} MB`],
       ["Quadro mediano", median ? `${median.toFixed(1)} ms (${(1000 / median).toFixed(1)} FPS)` : "não registrado", median ? `${layer.pacing.length} janelas medidas` : null],
       ["Threads de tradução de listas", layer.translator_threads === null ? "não registrado" : String(layer.translator_threads)],
       ["Memória da placa no pior resumo", worst ? `${worst.card_mb ?? "?"} de ${worst.budget_mb ?? "?"} MB de orçamento` : "não registrado", layer.memory.length ? `${layer.memory.filter(bench_pressured).length} de ${layer.memory.length} resumos com pressão` : null],

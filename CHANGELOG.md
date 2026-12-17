@@ -1,5 +1,11 @@
 # H-Unit Launcher
 
+## 0.6.8 • 16/12/2026
+
+- Bench e Diagnóstico detectam RAM no limite: quando a memória livre do Windows cai abaixo do que a camada pede, ela pausa a pré-compilação de shaders e os shaders passam a ser compilados durante o jogo. O launcher mostra por quanto tempo a pré-compilação ficou pausada, quantas travadas foram compilação, o pior quadro e a menor RAM livre, e sugere quanto deixar livre e quando vale ir para 32 GB.
+- Travadas de compilação de shader são separadas das de processador: antes eram contadas como espera pela tradução de listas, porque são as threads de tradução que compilam. O achado de processador passa a contar só as esperas sem compilação.
+- Nos gráficos do Bench, as travadas de compilação aparecem em azul, e o card Log da camada ganha as linhas de compilação e de pré-compilação pausada.
+
 ## 0.6.7 • 16/12/2026
 
 - Jogo vinculado a um componente que saiu do catálogo (Larp AMD e MiniXS saíram na versão 8): o Jogar diz qual era e manda escolher outro em Mais seções > Configurações gráficas, em vez de "Componente fora do catálogo autorizado". O seletor mostra o componente antigo marcado como fora do catálogo, em vez de aparentar "Sem componente". O painel lateral também avisa e ganha o botão Trocar componente.
