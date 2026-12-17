@@ -861,6 +861,15 @@ fn start_environment(
     env
 }
 
+/// Why a game bound to a component the catalog no longer has does not start.
+fn retired_message(game: &str, list: &[components::Component], id: &str) -> String {
+    format!(
+        "{game} está vinculado ao componente {}, que saiu do catálogo do launcher. \
+         Em Configurações gráficas, escolha outro componente para este jogo.",
+        components::display_name(list, id)
+    )
+}
+
 pub fn plan(
     state: &StateManager,
     game: &GameEntry,
@@ -875,6 +884,13 @@ pub fn plan(
     };
     let base = state.base_directory();
     let catalog = crate::catalog::cached(base)?;
+    if !catalog.components.iter().any(|c| c.id == component_id) {
+        return Err(retired_message(
+            &game.name,
+            &catalog.components,
+            component_id,
+        ));
+    }
     let (component, program, directory) =
         components::resolve(state, &catalog.components, component_id)?;
     let a = adapter(&component.adapter).ok_or("Adaptador desconhecido.")?;
@@ -965,6 +981,11 @@ pub struct ParameterView {
 #[derive(Serialize)]
 pub struct GraphicsView {
     component: Option<String>,
+    /// Name of the bound component, also when it left the catalog.
+    component_name: Option<String>,
+    /// The bound component is no longer in the catalog: the game does not start until
+    /// another one is chosen.
+    component_retired: bool,
     adapter: Option<String>,
     profile_id: String,
     preset: String,
@@ -1174,6 +1195,11 @@ pub(crate) fn view(state: &StateManager, entry_id: &str) -> Result<GraphicsView,
         recommended_preset,
         vram_profile,
         recommended,
+        component_name: graphics
+            .component
+            .as_deref()
+            .map(|id| components::display_name(&catalog.components, id)),
+        component_retired: graphics.component.is_some() && component.is_none(),
         component: graphics.component.clone(),
         adapter: component.map(|c| c.adapter.clone()),
         profile_id: game.active_profile.clone(),
@@ -1341,6 +1367,63 @@ pub fn graphics_action(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn game_bound_to_a_retired_component_names_it() {
+        let base = std::env::temp_dir().join(new_identifier());
+        fs::create_dir_all(&base).unwrap();
+        let state = StateManager::new(base.clone());
+        let profile = crate::library::default_profile();
+        let game = GameEntry {
+            id: "abc".into(),
+            name: "Grand Theft Auto VI".into(),
+            executable: String::new(),
+            working_directory: String::new(),
+            save_directories: vec![],
+            active_profile: profile.id.clone(),
+            profiles: vec![profile.clone()],
+            requirements: Default::default(),
+            automatic_backup: false,
+            added_at: 0,
+            last_played: None,
+            play_seconds: 0,
+            sessions: vec![],
+            cover: None,
+        };
+        state
+            .update(|db| {
+                db.games.push(game.clone());
+                db.graphics.entry("abc".into()).or_default().component = Some("larp-amd".into());
+                Ok(())
+            })
+            .unwrap();
+        assert_eq!(
+            plan(&state, &game, &profile).err().unwrap(),
+            "Grand Theft Auto VI está vinculado ao componente Larp AMD, que saiu do catálogo do \
+             launcher. Em Configurações gráficas, escolha outro componente para este jogo."
+        );
+        let shown = view(&state, "abc").unwrap();
+        assert!(shown.component_retired);
+        assert_eq!(shown.component_name.as_deref(), Some("Larp AMD"));
+        assert_eq!(shown.component.as_deref(), Some("larp-amd"));
+
+        state
+            .update(|db| {
+                db.graphics.entry("abc".into()).or_default().component = Some("vodka".into());
+                Ok(())
+            })
+            .unwrap();
+        let shown = view(&state, "abc").unwrap();
+        assert!(!shown.component_retired);
+        assert_eq!(shown.component_name.as_deref(), Some("VODKA"));
+        assert_eq!(
+            plan(&state, &game, &profile).err().unwrap(),
+            "Instale e ative VODKA em Componentes.",
+            "a catalog component still goes through the install check"
+        );
+        drop(state);
+        fs::remove_dir_all(base).unwrap();
+    }
 
     #[test]
     fn ini_edit_preserves_everything_else() {

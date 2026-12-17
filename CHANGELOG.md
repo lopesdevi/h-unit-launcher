@@ -1,5 +1,10 @@
 # H-Unit Launcher
 
+## 0.6.6 • 16/12/2026
+
+- Jogo vinculado a um componente que saiu do catálogo (Larp AMD e MiniXS saíram na versão 8): o Jogar diz qual era e manda escolher outro em Configurações gráficas, em vez de "Componente fora do catálogo autorizado". O seletor mostra o componente antigo marcado como fora do catálogo, em vez de aparentar "Sem componente", e o painel lateral também avisa.
+- Importar arquivo: a recusa diz o que foi escolhido. Se for o pacote de outro port, indica a página certa. Se for um instalador .exe, explica que não é o pacote. Se nenhuma versão bater, lista os arquivos e as versões aceitas. O diálogo só oferece o formato que cada port publica, então o instalador do projeto não aparece mais como opção.
+
 ## 0.6.5 • 16/12/2026
 
 - Nova aba Bench na Biblioteca, ao lado de Ports e Jogos: cada sessão iniciada pelo launcher grava o consumo segundo a segundo (CPU do PC e do jogo, GPU, VRAM, RAM, FPS do PresentMon, clocks, temperatura e energia da GPU) e o que a camada registrou sobre travadas, tempo de quadro e memória da placa. Os gráficos mostram a sessão inteira com as travadas marcadas.

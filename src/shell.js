@@ -99,7 +99,7 @@ function render_inspector() {
       game
         ? h("dl", { class: "kv" },
             h("dt", {}, "Jogo"), h("dd", { title: game.name }, game.name),
-            h("dt", {}, "Componente"), h("dd", {}, component ? h("span", {}, h("span", { class: `state-dot ${active ? "ok" : "warn"}` }), component.name) : bound ? bound : "nenhum vinculado"),
+            h("dt", {}, "Componente"), h("dd", {}, component ? h("span", {}, h("span", { class: `state-dot ${active ? "ok" : "warn"}` }), component.name) : bound ? (graphics.view?.component_retired ? `${graphics.view.component_name ?? bound} · saiu do catálogo` : bound) : "nenhum vinculado"),
             h("dt", {}, "Versão ativa"), h("dd", {}, active ?? "—"),
             h("dt", {}, "Preset"), h("dd", {}, graphics.game === game.id ? graphics.view?.preset || "—" : "—"))
         : h("p", { class: "muted" }, "Adicione um jogo para ver o runtime."),

@@ -49,7 +49,10 @@ async function component_action(component, action, version = null, path = null) 
   };
   if (questions[action] && !(await dialog.ask(questions[action], { title: component.name, kind: action === "remove" ? "warning" : "info" }))) return;
   if (action === "import") {
-    path = await dialog.open({ multiple: false, title: `Arquivo de ${component.name}`, filters: [{ name: "Pacote do componente", extensions: ["zip", "exe"] }] });
+    // Only the package formats this component publishes: offering .exe for a zip release
+    // made players pick the project's installer, which never matches the catalog.
+    const extensions = [...new Set(component.releases.map((item) => item.format))];
+    path = await dialog.open({ multiple: false, title: `Arquivo de ${component.name}`, filters: [{ name: `Pacote do ${component.name} (${extensions.map((item) => `.${item}`).join(", ")})`, extensions }] });
     if (!path) return;
   }
   runtime.pending = true;

@@ -1139,6 +1139,105 @@ fn find<'a>(list: &'a [Component], id: &str) -> Result<&'a Component, String> {
         .ok_or_else(|| "Componente fora do catálogo autorizado.".to_string())
 }
 
+/// Components the signed catalog dropped (catalog v8). Games bound before that still keep
+/// the id, so the interface needs the name to say what left.
+const retired_components: &[(&str, &str)] = &[("larp-amd", "Larp AMD"), ("minixs", "MiniXS")];
+
+/// Name to show for a component id, including one that already left the catalog.
+pub fn display_name(list: &[Component], id: &str) -> String {
+    list.iter()
+        .find(|c| c.id == id)
+        .map(|c| c.name.as_str())
+        .or_else(|| {
+            retired_components
+                .iter()
+                .find(|(retired, _)| *retired == id)
+                .map(|(_, name)| *name)
+        })
+        .unwrap_or(id)
+        .to_string()
+}
+
+/// "a", "a e b", "a, b e c" (with `last` as the final conjunction).
+fn spoken_list(items: &[String], last: &str) -> String {
+    match items {
+        [] => String::new(),
+        [only] => only.clone(),
+        [rest @ .., final_item] => format!("{} {last} {final_item}", rest.join(", ")),
+    }
+}
+
+/// The files a local import accepts for `c`, grouped by asset name.
+fn accepted_files(c: &Component) -> String {
+    let mut groups: Vec<(&str, Vec<String>)> = Vec::new();
+    for r in &c.releases {
+        match groups.iter_mut().find(|(asset, _)| *asset == r.asset) {
+            Some((_, versions)) => versions.push(r.version.clone()),
+            None => groups.push((&r.asset, vec![r.version.clone()])),
+        }
+    }
+    let described: Vec<String> = groups
+        .into_iter()
+        .map(|(asset, versions)| {
+            let word = if versions.len() == 1 {
+                "da versão"
+            } else {
+                "das versões"
+            };
+            format!("o {asset} {word} {}", spoken_list(&versions, "e"))
+        })
+        .collect();
+    spoken_list(&described, "ou")
+}
+
+/// Explains why a local file is not an authorized release of `c`: a release of another
+/// component, a file of another kind (the project's installer, usually), or a package that
+/// differs from every release the catalog keeps.
+fn import_mismatch(
+    list: &[Component],
+    c: &Component,
+    path: &Path,
+    digest: &str,
+    size: u64,
+) -> String {
+    let elsewhere = list.iter().filter(|o| o.id != c.id).find_map(|o| {
+        o.releases
+            .iter()
+            .find(|r| r.sha256 == digest && r.bytes == size)
+            .map(|r| (o, r))
+    });
+    if let Some((other, r)) = elsewhere {
+        return format!(
+            "Este arquivo é o {} {}, não o {}. Importe-o na página do {}.",
+            other.name, r.version, c.name, other.name
+        );
+    }
+    let accepted = accepted_files(c);
+    let extension = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    if !c.releases.iter().any(|r| r.format == extension) {
+        let kind = match extension.as_str() {
+            "exe" => "um programa (.exe), como o instalador do projeto,".to_string(),
+            "" => "um arquivo sem extensão,".to_string(),
+            other => format!("um arquivo .{other},"),
+        };
+        return format!(
+            "Este arquivo é {kind} e não o pacote do {}. O launcher importa só {accepted}. \
+             Ou use Instalar, que baixa a versão verificada.",
+            c.name
+        );
+    }
+    format!(
+        "O arquivo não corresponde a nenhuma versão autorizada do {}. São aceitos, sem nenhuma \
+         alteração, {accepted}. Versões mais antigas, pastas extraídas e compactadas de novo e o \
+         código-fonte não passam. Use Instalar para baixar a versão verificada.",
+        c.name
+    )
+}
+
 fn release<'a>(c: &'a Component, version: Option<&str>) -> Result<&'a Release, String> {
     match version {
         Some(v) => c.releases.iter().find(|r| r.version == v),
@@ -1172,7 +1271,7 @@ pub async fn install(
             .releases
             .iter()
             .find(|r| r.sha256 == digest && r.bytes == size)
-            .ok_or("O arquivo não corresponde a nenhuma versão autorizada deste componente.")?;
+            .ok_or_else(|| import_mismatch(list, c, path, &digest, size))?;
         if version.is_some_and(|v| v != r.version) {
             return Err(format!("O arquivo corresponde à versão {}.", r.version));
         }
@@ -1713,6 +1812,80 @@ mod tests {
                 changelog: "https://github.com/owner/repo/releases/tag/v1.0.0".into(),
             }],
         }
+    }
+
+    #[test]
+    fn local_import_says_what_the_file_is() {
+        let base = std::env::temp_dir().join(format!("hunit-import-{}", new_identifier()));
+        fs::create_dir_all(&base).unwrap();
+        let state = StateManager::new(base.join("data"));
+        let file = |name: &str, bytes: &[u8]| {
+            let path = base.join(name);
+            fs::write(&path, bytes).unwrap();
+            (path, sha256_bytes(bytes), bytes.len() as u64)
+        };
+        let (zip, zip_digest, zip_bytes) = file("vodka-win64.zip", b"PK vodka 0.7.6");
+        let (installer, _, _) = file("VODKA-Setup.exe", b"MZ installer");
+        let (old_zip, _, _) = file("vodka-win64 (1).zip", b"PK vodka 0.7.3");
+
+        let mut vodka = sample();
+        vodka.id = "vodka".into();
+        vodka.name = "VODKA".into();
+        vodka.releases[0].version = "0.7.6".into();
+        vodka.releases[0].asset = "vodka-win64.zip".into();
+        vodka.releases[0].sha256 = zip_digest;
+        vodka.releases[0].bytes = zip_bytes;
+        for version in ["0.7.5", "0.7.4"] {
+            let mut older = vodka.releases[0].clone();
+            older.version = version.into();
+            older.sha256 = sha256_text(version);
+            vodka.releases.push(older);
+        }
+        let mut rdna = sample();
+        rdna.id = "vodka-rdna".into();
+        rdna.name = "VODKA RDNA".into();
+        rdna.releases[0].version = "1.4.0".into();
+        rdna.releases[0].asset = "vodka-rdna-win64.zip".into();
+        let list = [vodka, rdna];
+
+        let attempt = |id: &str, path: &Path| {
+            tauri::async_runtime::block_on(install(None, &state, &list, id, None, Some(path)))
+                .unwrap_err()
+        };
+        assert_eq!(
+            attempt("vodka-rdna", &zip),
+            "Este arquivo é o VODKA 0.7.6, não o VODKA RDNA. Importe-o na página do VODKA."
+        );
+        assert_eq!(
+            attempt("vodka", &installer),
+            "Este arquivo é um programa (.exe), como o instalador do projeto, e não o pacote do \
+             VODKA. O launcher importa só o vodka-win64.zip das versões 0.7.6, 0.7.5 e 0.7.4. \
+             Ou use Instalar, que baixa a versão verificada."
+        );
+        assert_eq!(
+            attempt("vodka", &old_zip),
+            "O arquivo não corresponde a nenhuma versão autorizada do VODKA. São aceitos, sem \
+             nenhuma alteração, o vodka-win64.zip das versões 0.7.6, 0.7.5 e 0.7.4. Versões mais \
+             antigas, pastas extraídas e compactadas de novo e o código-fonte não passam. Use \
+             Instalar para baixar a versão verificada."
+        );
+        assert!(state.snapshot().runtimes.installed.is_empty());
+
+        let mut split = list[1].clone();
+        let mut next = split.releases[0].clone();
+        next.version = "1.4.1-pre.4".into();
+        next.asset = "vodka-rdna-pre.zip".into();
+        split.releases.insert(0, next);
+        assert_eq!(
+            accepted_files(&split),
+            "o vodka-rdna-pre.zip da versão 1.4.1-pre.4 ou o vodka-rdna-win64.zip da versão 1.4.0"
+        );
+        assert_eq!(display_name(&list, "larp-amd"), "Larp AMD");
+        assert_eq!(display_name(&list, "minixs"), "MiniXS");
+        assert_eq!(display_name(&list, "vodka"), "VODKA");
+        assert_eq!(display_name(&list, "unknown-port"), "unknown-port");
+        drop(state);
+        fs::remove_dir_all(base).unwrap();
     }
 
     #[test]

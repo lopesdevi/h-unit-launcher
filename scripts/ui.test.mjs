@@ -109,6 +109,24 @@ test("graphics settings for a bound game", () => {
   assert.match(text, /Padrão do jogo/);
 });
 
+test("graphics view names a bound component that left the catalog", () => {
+  const ui = setup(load());
+  ui.state.overview.games = [game];
+  ui.graphics.game = game.id;
+  ui.graphics.view = {
+    component: "larp-amd", component_name: "Larp AMD", component_retired: true, adapter: null, profile_id: "a", preset: "", values: {}, history: [],
+    groups: [], parameters: [], title_id: "7952987A", settings_file: null, current_settings: {}, data_dir: null, runtime_save_dirs: [], existing_saves: [], frame_rates: [],
+    recommended_preset: "Balanced", vram_profile: "8 GB", recommended: {},
+  };
+  const text = read(ui, "graphics");
+  assert.match(text, /Larp AMD · saiu do catálogo/);
+  assert.match(text, /Larp AMD saiu do catálogo do launcher, e este jogo não inicia com ele/);
+  assert.match(text, /Usar o recomendado/);
+  assert.doesNotMatch(text, /Aplicar recomendação/);
+  assert.doesNotMatch(text, /Saves do componente/);
+  assert.doesNotMatch(text, /Instale e ative este componente/);
+});
+
 test("first steps lead from the recommended layer to Play", () => {
   const ui = setup(load());
   const first = catalog.components[0];

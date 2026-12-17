@@ -131,7 +131,10 @@ function runtime_binding(view, inventory) {
   const installed = new Set((inventory?.installed ?? []).map((item) => item.component));
   const components = inventory?.components ?? [];
   const status = Object.fromEntries((inventory?.compatibility ?? []).map((item) => [item.component, item.status]));
-  const options = { "": "Sem componente (executável direto ou DXVK)", ...Object.fromEntries(components.map((c) => [c.id, `${c.name}${installed.has(c.id) ? ` · ${inventory.active[c.id] ?? ""}` : " · não instalado"} · ${compatibility_labels[status[c.id]]?.[0] ?? ""}`])) };
+  // A game bound before its component left the catalog keeps the id: show it, or the select
+  // falls back to "Sem componente" while Play still fails.
+  const retired = view.component_retired ? { [view.component]: `${view.component_name ?? view.component} · saiu do catálogo` } : {};
+  const options = { "": "Sem componente (executável direto ou DXVK)", ...retired, ...Object.fromEntries(components.map((c) => [c.id, `${c.name}${installed.has(c.id) ? ` · ${inventory.active[c.id] ?? ""}` : " · não instalado"} · ${compatibility_labels[status[c.id]]?.[0] ?? ""}`])) };
   const control = select(options, view.component ?? "", (value) => graphics_call("bind", { component: value || null }));
   control.disabled = graphics.pending || Boolean(state.overview.running);
   const recommended = inventory?.recommended;
@@ -142,8 +145,9 @@ function runtime_binding(view, inventory) {
       "div",
       { class: "stack" },
       h("div", { class: "row-actions" }, control, recommended && recommended !== view.component && button(`Usar o recomendado (${components.find((c) => c.id === recommended)?.name ?? recommended})`, () => graphics_call("bind", { component: recommended }), { size: "small" })),
-      view.component && !installed.has(view.component) && h("div", { class: "alert" }, icon("alert"), h("span", {}, "Instale e ative este componente em Builds e componentes antes de jogar.")),
-      view.component && sheet([
+      view.component_retired && h("div", { class: "alert" }, icon("alert"), h("span", {}, `${view.component_name ?? view.component} saiu do catálogo do launcher, e este jogo não inicia com ele. Escolha outro componente acima.`)),
+      view.component && !view.component_retired && !installed.has(view.component) && h("div", { class: "alert" }, icon("alert"), h("span", {}, "Instale e ative este componente em Builds e componentes antes de jogar.")),
+      view.component && !view.component_retired && sheet([
         ["TitleId", view.title_id ?? "Não encontrado no MicrosoftGame.config", view.title_id ? null : "Sem ele o settings.ini não é localizado; parâmetros de inicialização continuam valendo."],
         ["settings.ini", view.settings_file ?? "—"],
         ["Dados do componente", view.data_dir ?? "—"],
@@ -188,7 +192,7 @@ function history_panel(view) {
 }
 
 function saves_panel(view, game) {
-  if (!view.component) return null;
+  if (!view.component || view.component_retired) return null;
   const using = view.runtime_save_dirs.length > 0 && view.runtime_save_dirs.every((dir) => game.save_directories.includes(dir));
   return card(
     "Saves do componente",
@@ -219,13 +223,15 @@ function render_graphics() {
   const view = graphics.view;
   if (!view) return [head, h("progress", { "aria-label": "Carregando" })];
   const profile = game.profiles.find((item) => item.id === game.active_profile);
+  // Presets and settings need a component the catalog still has.
+  const usable = view.component && !view.component_retired;
   return [
     head,
     h(
       "div",
       { class: "stack" },
       runtime_binding(view, runtime.inventory),
-      view.component && card(
+      usable && card(
         `Perfil "${profile?.name ?? ""}"`,
         view.preset ? `Em uso: ${view.preset} · ${values_summary(view.values)}` : "Nenhuma configuração aplicada pelo launcher neste perfil.",
         h("div", { class: "stack" },
@@ -233,9 +239,9 @@ function render_graphics() {
           h("div", { class: "row-actions" }, button("Aplicar recomendação", () => apply_values(view.recommended_preset ?? "Recomendado", view.recommended), { kind: "primary", disabled: graphics.pending || !view.recommended_preset })),
         ),
       ),
-      view.component && preset_cards(view, desk.catalog),
-      view.component && custom_editor(view),
-      view.component && Object.keys(view.current_settings).length > 0 && card("settings.ini atual", "Leitura do arquivo que o componente usa, incluindo chaves alteradas pelo menu do jogo.", h("details", {}, h("summary", {}, `${Object.keys(view.current_settings).length} chave(s)`), h("dl", { class: "sheet" }, Object.entries(view.current_settings).map(([key, value]) => h("div", { class: "sheet-row" }, h("dt", {}, key), h("dd", {}, value)))))),
+      usable && preset_cards(view, desk.catalog),
+      usable && custom_editor(view),
+      usable && Object.keys(view.current_settings).length > 0 && card("settings.ini atual", "Leitura do arquivo que o componente usa, incluindo chaves alteradas pelo menu do jogo.", h("details", {}, h("summary", {}, `${Object.keys(view.current_settings).length} chave(s)`), h("dl", { class: "sheet" }, Object.entries(view.current_settings).map(([key, value]) => h("div", { class: "sheet-row" }, h("dt", {}, key), h("dd", {}, value)))))),
       view.component && history_panel(view),
       saves_panel(view, game),
     ),
