@@ -2,7 +2,7 @@
 // Loaded before app.js; functions run after app.js defines state, h(), icon() and helpers.
 
 const primary_rail = ["library", "saves", "pastas", "diagnostics"];
-const secondary_rail = ["home", "setup", "builds", "mods", "presets", "assistant", "optimizer", "performance", "console", "about"];
+const secondary_rail = ["home", "setup", "builds", "graphics", "mods", "presets", "assistant", "optimizer", "performance", "console", "about"];
 
 function rail_item(id, title) {
   const pending = id === "diagnostics" ? state.checks.filter((check) => check.level === "error" || check.level === "warning").length : 0;
@@ -103,7 +103,7 @@ function render_inspector() {
             h("dt", {}, "Versão ativa"), h("dd", {}, active ?? "—"),
             h("dt", {}, "Preset"), h("dd", {}, graphics.game === game.id ? graphics.view?.preset || "—" : "—"))
         : h("p", { class: "muted" }, "Adicione um jogo para ver o runtime."),
-      game && !bound && button("Configurar runtime", () => navigate("graphics"), { size: "small", icon: "graphics" }),
+      game && (!bound || graphics.view?.component_retired) && button(bound ? "Trocar componente" : "Configurar runtime", () => navigate("graphics"), { size: "small", icon: "graphics" }),
     ),
     h(
       "section",

@@ -865,7 +865,7 @@ fn start_environment(
 fn retired_message(game: &str, list: &[components::Component], id: &str) -> String {
     format!(
         "{game} está vinculado ao componente {}, que saiu do catálogo do launcher. \
-         Em Configurações gráficas, escolha outro componente para este jogo.",
+         Abra Mais seções > Configurações gráficas e escolha outro componente para este jogo.",
         components::display_name(list, id)
     )
 }
@@ -1400,7 +1400,8 @@ mod tests {
         assert_eq!(
             plan(&state, &game, &profile).err().unwrap(),
             "Grand Theft Auto VI está vinculado ao componente Larp AMD, que saiu do catálogo do \
-             launcher. Em Configurações gráficas, escolha outro componente para este jogo."
+             launcher. Abra Mais seções > Configurações gráficas e escolha outro componente para \
+             este jogo."
         );
         let shown = view(&state, "abc").unwrap();
         assert!(shown.component_retired);
