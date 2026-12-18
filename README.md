@@ -6,7 +6,7 @@
 
 ### Windows desktop launcher and runtime manager for Xbox Series / GDK D3D12 compatibility layers
 
-Install, verify, configure and switch **VODKA, VODKA RDNA, LarpCity, Clancy, Sixmoon and OldWolf** from one place.<br />
+Install, verify, configure and switch **VODKA, VODKA RDNA, Victory Bogdy, LarpCity, Clancy, Sixmoon and OldWolf** from one place.<br />
 Measured GPU compatibility · signed catalog · per-game graphics presets · DLSS / FSR / XeSS · low VRAM profiles · save backups.
 
 [![Latest release](https://img.shields.io/github/v/release/lopesdevi/h-unit-launcher?include_prereleases&label=release&color=7b6cf6)](https://github.com/lopesdevi/h-unit-launcher/releases)
@@ -75,7 +75,8 @@ Measured GPU compatibility · signed catalog · per-game graphics presets · DLS
 | Layer | Upstream | NVIDIA | AMD | Intel Arc | Package | Notes |
 |---|---|---|---|---|---|---|
 | **VODKA** | [skuza-oss/vodka](https://github.com/skuza-oss/vodka) | Tested | Experimental (RDNA 2+) | Unverified | ZIP + Agility SDK | DLSS, FSR, XeSS; frame generation up to 4x |
-| **VODKA RDNA** | [VGLALALA/vodka-rdna](https://github.com/VGLALALA/vodka-rdna) | — | Experimental (tested on RX 7900 XTX) | — | ZIP + Agility SDK | Radeon-focused VODKA fork; use FSR |
+| **VODKA RDNA** | [VGLALALA/vodka-rdna](https://github.com/VGLALALA/vodka-rdna) | — | Experimental (tested on RX 7900 XTX) | — | ZIP + Agility SDK + replacement shaders | Radeon-focused VODKA fork; H-Unit verifies and repairs the official shader pack; use FSR |
+| **Victory Bogdy AMD** | [victory-bogdy/victory-bogdy](https://git.victorybogdy.com/victory-bogdy/victory-bogdy) | Unsupported | Experimental | Unsupported | Verified split ZIP + PowerShell 7 | Downloads a verified portable PowerShell copy if missing; no system install or admin rights. Requires AVX2/BMI2/FMA. No FPS gain is claimed; external BCPack tables are not included |
 | **LarpCity (NVIDIA)** | [larpcity/larp](https://git.larpcity.xyz/larpcity/larp) | Tested | Unsupported | Unsupported | FULL ZIP | Agility SDK, DLSS and FSR included; frame generation up to 6x |
 | **LarpCity (AMD)** | [larpcity/larp](https://git.larpcity.xyz/larpcity/larp) | Unsupported | Experimental | Unsupported | FULL ZIP | Separate AMD channel |
 | **LarpCity (Intel Arc)** | [larpcity/larp](https://git.larpcity.xyz/larpcity/larp) | Unsupported | Unsupported | Experimental (B-series) | FULL ZIP | Separate Intel Arc channel |
@@ -167,6 +168,7 @@ H-Unit Launcher only manages these projects; every credit belongs to their autho
 
 - **VODKA** by skuza: [skuza-oss/vodka](https://github.com/skuza-oss/vodka), GPL-3.0-or-later
 - **VODKA RDNA** by VGLALALA: [VGLALALA/vodka-rdna](https://github.com/VGLALALA/vodka-rdna), GPL-3.0-or-later
+- **Victory Bogdy** by Victory Bogdy: [victory-bogdy/victory-bogdy](https://git.victorybogdy.com/victory-bogdy/victory-bogdy), GPL-3.0-or-later. The launcher checks the upstream engine catalog, verifies every split part and the assembled ZIP, then starts the official `PLAY_AMD.ps1`. If PowerShell 7 is missing, H-Unit downloads its verified portable ZIP into the port folder; this needs no administrator rights and does not modify the Windows installation. The package does not include game files or external BCPack tables; configure an existing table with `VICTORY_BCPACK_TABLES` in the profile environment if needed.
 - **LarpCity**: [larpcity/larp](https://git.larpcity.xyz/larpcity/larp), GPL-3.0-or-later; based on VIctory and CNF's original `larp`
 - **Sixmoon 5** by SrMoon: [SrMoon/sixmoon](https://git.sixmoon.org/SrMoon/sixmoon), GPL-3.0-or-later
 - **Sixmoon Classic** by srmooon: [srmooon/sixmoon](https://github.com/srmooon/sixmoon), GPL-3.0-or-later
@@ -181,9 +183,9 @@ The launcher itself is released under the [MIT License](LICENSE). It does not in
 
 ## Português
 
-O catálogo v10 acompanha releases públicos do GitHub e dos forges do LarpCity e do Sixmoon 5. A aba **Mods** reúne projetos comunitários do PortWatch e permite guardar referências GitHub; instalações continuam manuais. O VIctory-Turing usa um executável local compilado pelo usuário. A [validação 0.6.4](docs/VALIDACAO-0.6.4.md) lista as fontes e limites.
+O catálogo v13 acompanha releases públicos do GitHub, dos forges do LarpCity e do Sixmoon 5 e o catálogo de engines do Victory Bogdy. A aba **Mods** reúne projetos comunitários do PortWatch e permite guardar referências GitHub; instalações continuam manuais. O VIctory-Turing usa um executável local compilado pelo usuário. A [validação 0.6.4](docs/VALIDACAO-0.6.4.md) lista as fontes e limites.
 
-**Launcher para Windows que instala, verifica e configura camadas de compatibilidade D3D12 de títulos Xbox Series / GDK:** VODKA, VODKA RDNA, LarpCity NVIDIA/AMD/Arc, Clancy, Sixmoon 5, Sixmoon Classic e OldWolf RX 580.
+**Launcher para Windows que instala, verifica e configura camadas de compatibilidade D3D12 de títulos Xbox Series / GDK:** VODKA, VODKA RDNA, Victory Bogdy AMD, LarpCity NVIDIA/AMD/Arc, Clancy, Sixmoon 5, Sixmoon Classic e OldWolf RX 580.
 
 > **Sem arquivos do jogo e sem código dos componentes.** Cada camada é baixada da página de release do próprio autor e conferida por SHA-256 antes de extrair. Você fornece a sua própria cópia do jogo.
 

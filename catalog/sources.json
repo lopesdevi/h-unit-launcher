@@ -96,5 +96,12 @@
     "executable": "simo/victory.exe",
     "keep": 0,
     "prereleases": 3
+  },
+  {
+    "id": "victory-bogdy",
+    "source": "victory-bogdy/victory-bogdy",
+    "forge": "victory-bogdy",
+    "host": "https://git.victorybogdy.com",
+    "keep": 3
   }
 ]

@@ -23,6 +23,7 @@ pub const ids: &[&str] = &[
     "oldwolf",
     "sixmoon",
     "sixmoon-classic",
+    "victory-bogdy",
 ];
 
 type Map = &'static [(&'static str, &'static str)];
@@ -326,6 +327,18 @@ pub const adapters: &[Adapter] = &[
         stream_budget: (0, 0),
     },
     Adapter {
+        id: "victory-bogdy",
+        frame_rates: &[],
+        frame_generators: &[],
+        frame_generation_factors: &[],
+        tables: &[],
+        env_dirs: &[],
+        mutable: &[],
+        prefix: "VICTORY",
+        start_env: &[],
+        stream_budget: (0, 0),
+    },
+    Adapter {
         id: "vodka",
         frame_rates: &[20, 30, 40, 60],
         frame_generators: &["dlss", "fsr", "xess"],
@@ -335,6 +348,7 @@ pub const adapters: &[Adapter] = &[
             ("LARP_FSR_PATH", "fsr"),
             ("LARP_DLSS_PATH", "dlss"),
             ("LARP_XESS_PATH", "xess"),
+            ("LARP_SHADER_REPLACE", "shader-replace"),
         ],
         mutable: &[],
         prefix: "LARP",
@@ -347,7 +361,11 @@ pub const adapters: &[Adapter] = &[
         frame_generators: &["dlss", "fsr", "xess"],
         frame_generation_factors: &["2x", "3x", "4x"],
         tables: &[vodka_picture, rdna_picture, untested_shared],
-        env_dirs: &[("LARP_FSR_PATH", "fsr"), ("LARP_XESS_PATH", "xess")],
+        env_dirs: &[
+            ("LARP_FSR_PATH", "fsr"),
+            ("LARP_XESS_PATH", "xess"),
+            ("LARP_SHADER_REPLACE", "shader-replace"),
+        ],
         mutable: &["play.txt"],
         prefix: "LARP",
         start_env: &[],
@@ -721,6 +739,24 @@ pub struct LaunchPlan {
     pub crash_log: Option<PathBuf>,
 }
 
+pub fn find_pwsh() -> Option<PathBuf> {
+    let mut candidates: Vec<PathBuf> = std::env::var_os("PATH")
+        .into_iter()
+        .flat_map(|path| std::env::split_paths(&path).collect::<Vec<_>>())
+        .filter(|directory| directory.is_absolute())
+        .map(|directory| directory.join("pwsh.exe"))
+        .collect();
+    for variable in ["ProgramW6432", "ProgramFiles"] {
+        if let Some(root) = std::env::var_os(variable) {
+            candidates.push(PathBuf::from(root).join(r"PowerShell\7\pwsh.exe"));
+        }
+    }
+    if let Some(local) = std::env::var_os("LOCALAPPDATA") {
+        candidates.push(PathBuf::from(local).join(r"Programs\PowerShell\7\pwsh.exe"));
+    }
+    candidates.into_iter().find(|path| path.is_file())
+}
+
 fn profile_values(graphics: &GameGraphics, profile: &Profile) -> BTreeMap<String, String> {
     graphics
         .profiles
@@ -891,7 +927,7 @@ pub fn plan(
             component_id,
         ));
     }
-    let (component, program, directory) =
+    let (component, mut program, directory) =
         components::resolve(state, &catalog.components, component_id)?;
     let a = adapter(&component.adapter).ok_or("Adaptador desconhecido.")?;
     let version = snapshot
@@ -905,10 +941,19 @@ pub fn plan(
             .into_iter()
             .find(|d| d.required && !d.installed)
     {
+        let dependency_name = catalog
+            .dependencies
+            .iter()
+            .find(|d| d.id == missing.id)
+            .map(|d| d.name.as_str())
+            .unwrap_or(&missing.id);
         return Err(format!(
             "{} precisa de {} ao lado do executável. Instale em Componentes.",
-            component.name, missing.id
+            component.name, dependency_name
         ));
+    }
+    if component.id == "vodka-rdna" && !components::shader_pack_valid(&directory) {
+        return Err("A pasta de shaders do VODKA RDNA está ausente ou incompleta. Abra Componentes e use Corrigir shaders para instalar o pacote verificado.".into());
     }
     let mut values = profile_values(graphics, profile);
 
@@ -944,7 +989,7 @@ pub fn plan(
         );
     }
 
-    let args = start_arguments(
+    let mut args = start_arguments(
         a,
         &values,
         &game.executable,
@@ -955,6 +1000,40 @@ pub fn plan(
     fs::create_dir_all(&cache).map_err(|e| e.to_string())?;
     let exe_dir = program.parent().unwrap_or(&directory).to_path_buf();
     let env = start_environment(a, &values, &data, &cache, &exe_dir);
+    if a.id == "victory-bogdy" {
+        let runtime = program.clone();
+        let script = exe_dir.join("scripts").join("PLAY_AMD.ps1");
+        if !script.is_file() {
+            return Err(
+                "O pacote Victory Bogdy está incompleto: scripts/PLAY_AMD.ps1 não foi encontrado."
+                    .into(),
+            );
+        }
+        program = find_pwsh()
+            .or_else(|| {
+                let bundled = exe_dir.join("powershell7").join("pwsh.exe");
+                bundled.is_file().then_some(bundled)
+            })
+            .ok_or_else(|| {
+                "O Victory Bogdy precisa do PowerShell 7. Em Componentes, instale a dependência PowerShell 7 portátil e tente novamente.".to_string()
+        })?;
+        let game_dir = Path::new(&game.executable)
+            .parent()
+            .ok_or("Não foi possível localizar a pasta do jogo.")?;
+        args = vec![
+            "-NoLogo".into(),
+            "-NoProfile".into(),
+            "-NonInteractive".into(),
+            "-ExecutionPolicy".into(),
+            "Bypass".into(),
+            "-File".into(),
+            script.display().to_string(),
+            "-GameDirectory".into(),
+            game_dir.display().to_string(),
+            "-Executable".into(),
+            runtime.display().to_string(),
+        ];
+    }
     Ok(Some(LaunchPlan {
         label: format!("{} {version}", component.name),
         program,

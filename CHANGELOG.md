@@ -1,5 +1,11 @@
 # H-Unit Launcher
 
+## 0.6.9 • 18/12/2026
+
+- VODKA e VODKA RDNA iniciam com `LARP_SHADER_REPLACE` apontando para a pasta correta. Para RDNA, a instalação/update baixa os shaders oficiais pelo script do projeto e verifica os arquivos com o manifesto gerado a partir do SHA-256 do ZIP upstream.
+- Ports RDNA já instalados mostram o estado dos shaders e oferecem **Corrigir shaders**. PowerShell 7 é detectado no Windows ou instalado como dependência portátil verificada, sem exigir privilégios de administrador.
+- Port Victory Bogdy AMD: sincroniza metadados e hashes do catálogo oficial do autor, baixa e valida as partes do ZIP e o SHA-256 do arquivo remontado, e inicia pelo `PLAY_AMD.ps1` oficial. Se o PowerShell 7 não estiver instalado, o launcher baixa uma cópia portátil oficial verificada para a pasta do port, sem alterar o Windows nem exigir privilégios de administrador. O perfil pode apontar para tabelas BCPack externas que o usuário já possui; o launcher não as distribui.
+
 ## 0.6.8 • 16/12/2026
 
 - Bench e Diagnóstico detectam RAM no limite: quando a memória livre do Windows cai abaixo do que a camada pede, ela pausa a pré-compilação de shaders e os shaders passam a ser compilados durante o jogo. O launcher mostra por quanto tempo a pré-compilação ficou pausada, quantas travadas foram compilação, o pior quadro e a menor RAM livre, e sugere quanto deixar livre e quando vale ir para 32 GB.

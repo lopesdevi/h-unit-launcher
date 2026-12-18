@@ -43,6 +43,7 @@ function locate(entries, wanted) {
 }
 
 async function releases_for(source) {
+  if (source.forge === "victory-bogdy") return victory_bogdy_releases_for(source);
   if (source.forge === "gitea") return gitea_releases_for(source);
   const pattern = new RegExp(source.asset);
   const list = await api(`repos/${source.source}/releases?per_page=30`);
@@ -93,6 +94,72 @@ async function releases_for(source) {
     if (picked.filter((item) => item.channel === "stable").length >= (source.keep ?? 3) && prereleases >= (source.prereleases ?? 0)) break;
   }
   return picked;
+}
+
+async function victory_bogdy_releases_for(source) {
+  const host = new URL(source.host);
+  if (host.protocol !== "https:" || host.host !== "git.victorybogdy.com" || source.source !== "victory-bogdy/victory-bogdy") throw new Error(`Untrusted Victory Bogdy origin`);
+  const apiBase = `${host.origin}/api/v1/repos/${source.source}`;
+  const catalogReleaseResponse = await fetch(`${apiBase}/releases/tags/engine-catalog`, { headers: { accept: "application/json", "user-agent": "H-Unit-Catalog-Sync" }, signal: AbortSignal.timeout(30000) });
+  if (!catalogReleaseResponse.ok) throw new Error(`Victory Bogdy catalog API ${catalogReleaseResponse.status}`);
+  const catalogRelease = await catalogReleaseResponse.json();
+  const catalogAsset = catalogRelease.assets?.find((asset) => asset.name === "catalog.json");
+  const checksumAsset = catalogRelease.assets?.find((asset) => asset.name === "catalog.json.sha256");
+  if (!catalogAsset || !checksumAsset) throw new Error("Victory Bogdy engine catalog is missing its catalog or checksum asset");
+  const fetchAsset = async (asset) => {
+    const url = new URL(asset.browser_download_url);
+    if (url.protocol !== "https:" || url.host !== host.host) throw new Error("Untrusted Victory Bogdy catalog download URL");
+    const response = await fetch(url, { signal: AbortSignal.timeout(30000) });
+    if (!response.ok || new URL(response.url).host !== host.host) throw new Error("Victory Bogdy catalog download failed");
+    return Buffer.from(await response.arrayBuffer());
+  };
+  const [bytes, checksumBytes] = await Promise.all([fetchAsset(catalogAsset), fetchAsset(checksumAsset)]);
+  const expected = checksumBytes.toString("utf8").trim().match(/^([a-f0-9]{64})\s+\*?catalog\.json$/i)?.[1]?.toLowerCase();
+  if (!expected || createHash("sha256").update(bytes).digest("hex") !== expected) throw new Error("Victory Bogdy engine catalog SHA-256 mismatch");
+  const catalog = JSON.parse(bytes.toString("utf8"));
+  if (catalog.schema !== 1 || !Array.isArray(catalog.engines)) throw new Error("Unsupported Victory Bogdy engine catalog schema");
+  const releases = [];
+  for (const engine of catalog.engines) {
+    if ((engine.channel ?? "stable") !== "stable" || !/^v\d+\.\d+\.\d+$/.test(engine.tag ?? "")) continue;
+    if (!/^victory-bogdy-v\d+\.\d+\.\d+-windows-x64-x86-64-v3\.zip$/.test(engine.zip_name ?? "") || !Array.isArray(engine.parts) || engine.parts.length < 2 || engine.parts.length > 32) throw new Error(`Invalid Victory Bogdy package metadata: ${engine.tag}`);
+    if (!/^[a-f0-9]{64}$/.test(engine.zip_sha256 ?? "") || !Number.isSafeInteger(engine.zip_size) || engine.zip_size <= 0) throw new Error(`Invalid Victory Bogdy ZIP digest or size: ${engine.tag}`);
+    const releaseResponse = await fetch(`${apiBase}/releases/tags/${encodeURIComponent(engine.tag)}`, { headers: { accept: "application/json", "user-agent": "H-Unit-Catalog-Sync" }, signal: AbortSignal.timeout(30000) });
+    if (!releaseResponse.ok) throw new Error(`Missing Victory Bogdy release ${engine.tag}`);
+    const release = await releaseResponse.json();
+    let total = 0;
+    const parts = engine.parts.map((part, index) => {
+      const name = `${engine.zip_name}.${String(index + 1).padStart(3, "0")}`;
+      const published = release.assets?.find((asset) => asset.name === name);
+      if (part.name !== name || !/^[a-f0-9]{64}$/.test(part.sha256 ?? "") || !Number.isSafeInteger(part.size) || part.size <= 0 || published?.size !== part.size) throw new Error(`Invalid or missing Victory Bogdy split archive part ${name}`);
+      const url = new URL(published.browser_download_url);
+      if (url.protocol !== "https:" || url.host !== host.host) throw new Error(`Untrusted Victory Bogdy part URL ${name}`);
+      total += part.size;
+      return { asset: name, sha256: part.sha256, bytes: part.size };
+    });
+    if (total !== engine.zip_size) throw new Error(`Victory Bogdy ZIP size mismatch: ${engine.tag}`);
+    // The upstream engine catalog authenticates split files but omits ZIP entry totals. V2.6.0
+    // was inspected locally; later engine builds use the bounded extractor's hard ceilings.
+    const archiveLimits = engine.tag === "v2.6.0"
+      ? { entries: 450, unpacked_bytes: 259033897 }
+      : { entries: 50000, unpacked_bytes: 4294967296 };
+    releases.push({
+      version: engine.tag.slice(1), tag: engine.tag, channel: "stable", published: (engine.published || release.published_at || "").slice(0, 10),
+      asset: engine.zip_name,
+      url: `${host.origin}/${source.source}/releases/download/${engine.tag}/${engine.zip_name}`,
+      sha256: engine.zip_sha256, bytes: engine.zip_size, format: "zip-split", executable: "victory-amd.exe",
+      ...archiveLimits,
+      changelog: `${host.origin}/${source.source}/releases/tag/${engine.tag}`, parts,
+    });
+    if (releases.length >= (source.keep ?? 3)) break;
+  }
+  return releases.sort((left, right) => {
+    const a = left.version.split(".").map(Number);
+    const b = right.version.split(".").map(Number);
+    for (let i = 0; i < Math.max(a.length, b.length); i++) {
+      if ((a[i] ?? 0) !== (b[i] ?? 0)) return (b[i] ?? 0) - (a[i] ?? 0);
+    }
+    return 0;
+  });
 }
 
 async function gitea_releases_for(source) {

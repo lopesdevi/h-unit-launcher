@@ -84,6 +84,17 @@ pub struct Release {
     pub entries: u32,
     pub unpacked_bytes: u64,
     pub changelog: String,
+    /// Optional ordered, individually pinned files that concatenate into `asset`.
+    #[serde(default)]
+    pub parts: Vec<ReleasePart>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReleasePart {
+    pub asset: String,
+    pub sha256: String,
+    pub bytes: u64,
 }
 
 /// A vendor runtime some components expect beside their executable (Agility SDK, FSR...).
@@ -100,6 +111,11 @@ pub struct Dependency {
     pub folder: String,
     pub archive: Option<String>,
     pub archive_sha256: Option<String>,
+    /// Extract every validated archive entry into `folder` (portable tool runtimes).
+    #[serde(default)]
+    pub extract_all: bool,
+    #[serde(default)]
+    pub unpacked_bytes: u64,
     pub files: Vec<DependencyFile>,
 }
 
@@ -155,8 +171,13 @@ pub fn validate_dependencies(list: &[Dependency]) -> Result<(), String> {
             });
         let archive_ok = match (&d.archive, &d.archive_sha256) {
             (Some(url), Some(hash)) => dependency_url_ok(url) && digest_ok(hash),
-            (None, None) => true,
+            (None, None) => !d.extract_all && d.unpacked_bytes == 0,
             _ => false,
+        };
+        let extraction_ok = if d.extract_all {
+            d.archive.is_some() && (1..=(1 << 30)).contains(&d.unpacked_bytes)
+        } else {
+            d.unpacked_bytes == 0
         };
         if !(2..=32).contains(&d.id.len())
             || !d
@@ -170,6 +191,7 @@ pub fn validate_dependencies(list: &[Dependency]) -> Result<(), String> {
             || !folder_ok
             || !files_ok
             || !archive_ok
+            || !extraction_ok
         {
             return Err(format!("Dependência inválida: {}", d.id));
         }
@@ -234,6 +256,9 @@ fn relative_ok(path: &str) -> bool {
 
 fn project(c: &Component) -> String {
     match (c.id.as_str(), c.source.as_str()) {
+        ("victory-bogdy", "victory-bogdy/victory-bogdy") => {
+            "https://git.victorybogdy.com/victory-bogdy/victory-bogdy".into()
+        }
         ("larpcity" | "larpcity-amd" | "larpcity-arc", "larpcity/larp") => {
             "https://git.larpcity.xyz/larpcity/larp".into()
         }
@@ -351,12 +376,34 @@ pub fn validate(list: &[Component], dependencies: &[Dependency]) -> Result<(), S
                 && r.changelog == format!("{}/releases/tag/{}", project(c), r.tag)
                 && match r.format.as_str() {
                     "zip" => {
-                        r.asset.to_ascii_lowercase().ends_with(".zip")
+                        r.parts.is_empty()
+                            && r.asset.to_ascii_lowercase().ends_with(".zip")
+                            && (1..=50_000).contains(&r.entries)
+                            && (1..=largest_unpacked).contains(&r.unpacked_bytes)
+                    }
+                    "zip-split" => {
+                        let mut total = 0u64;
+                        let valid = r.parts.len() >= 2
+                            && r.parts.len() <= 32
+                            && r.asset.to_ascii_lowercase().ends_with(".zip")
+                            && r.parts.iter().enumerate().all(|(index, part)| {
+                                total = total.saturating_add(part.bytes);
+                                part.asset == format!("{}.{:03}", r.asset, index + 1)
+                                    && token(&part.asset, 160)
+                                    && digest_ok(&part.sha256)
+                                    && part.bytes > 0
+                                    && part.bytes <= largest_archive
+                            });
+                        valid
+                            && total == r.bytes
                             && (1..=50_000).contains(&r.entries)
                             && (1..=largest_unpacked).contains(&r.unpacked_bytes)
                     }
                     "exe" => {
-                        r.executable == r.asset && r.entries == 1 && r.unpacked_bytes == r.bytes
+                        r.parts.is_empty()
+                            && r.executable == r.asset
+                            && r.entries == 1
+                            && r.unpacked_bytes == r.bytes
                     }
                     _ => false,
                 };
@@ -794,6 +841,7 @@ fn redirect_policy() -> reqwest::redirect::Policy {
                     "github.com"
                         | "git.larpcity.xyz"
                         | "git.sixmoon.org"
+                        | "git.victorybogdy.com"
                         | "release-assets.githubusercontent.com"
                         | "objects.githubusercontent.com"
                         | "raw.githubusercontent.com"
@@ -885,6 +933,42 @@ async fn download(
     r: &Release,
     target: &Path,
 ) -> Result<(), String> {
+    if !r.parts.is_empty() {
+        let mut assembled = fs::File::create(target).map_err(|e| e.to_string())?;
+        let staging = target.with_extension("split-part");
+        let mut combined = 0u64;
+        for (index, part) in r.parts.iter().enumerate() {
+            let url = format!("{}/releases/download/{}/{}", project(c), r.tag, part.asset);
+            if let Err(error) = fetch(
+                &url,
+                &staging,
+                &part.sha256,
+                Some(part.bytes),
+                part.bytes,
+                |done, _| emit(app, &c.id, &r.version, "download", combined + done, r.bytes),
+            )
+            .await
+            {
+                let _ = fs::remove_file(&staging);
+                let _ = fs::remove_file(target);
+                return Err(error);
+            }
+            let mut file = fs::File::open(&staging).map_err(|e| e.to_string())?;
+            std::io::copy(&mut file, &mut assembled).map_err(|e| e.to_string())?;
+            combined += part.bytes;
+            let _ = fs::remove_file(&staging);
+            emit(app, &c.id, &r.version, "download", combined, r.bytes);
+            if index + 1 < r.parts.len() {
+                assembled.flush().map_err(|e| e.to_string())?;
+            }
+        }
+        assembled.sync_all().map_err(|e| e.to_string())?;
+        if combined != r.bytes || hash_file(target)? != r.sha256 {
+            let _ = fs::remove_file(target);
+            return Err("O ZIP combinado não corresponde ao SHA-256 do catálogo.".into());
+        }
+        return Ok(());
+    }
     fetch(
         &r.url,
         target,
@@ -945,6 +1029,67 @@ pub async fn install_dependency(
             if let Err(error) = fetched {
                 let _ = fs::remove_file(&archive);
                 return Err(error);
+            }
+            if d.extract_all {
+                let staging_dir =
+                    folder.with_file_name(format!(".{}-staging-{}", d.id, new_identifier()));
+                let extracted = crate::archive::extract_component(
+                    &archive,
+                    &staging_dir,
+                    &crate::archive::ExtractLimits {
+                        entries: 10_000,
+                        total_bytes: d.unpacked_bytes,
+                        file_bytes: largest_dependency,
+                    },
+                    |done| {
+                        emit(
+                            app,
+                            &c.id,
+                            version,
+                            &format!("dependency:{}:extract", d.id),
+                            done,
+                            d.unpacked_bytes,
+                        )
+                    },
+                );
+                let _ = fs::remove_file(&archive);
+                let records = match extracted {
+                    Ok(records) => records,
+                    Err(error) => {
+                        let _ = fs::remove_dir_all(&staging_dir);
+                        return Err(error);
+                    }
+                };
+                for required in &d.files {
+                    let Some(record) = records.iter().find(|r| r.path == required.source) else {
+                        let _ = fs::remove_dir_all(&staging_dir);
+                        return Err(format!(
+                            "{} ausente no pacote de {}.",
+                            required.source, d.name
+                        ));
+                    };
+                    if record.sha256 != required.sha256 {
+                        let _ = fs::remove_dir_all(&staging_dir);
+                        return Err(format!("SHA-256 de {} difere do catálogo.", required.name));
+                    }
+                }
+                let backup =
+                    folder.with_file_name(format!(".{}-previous-{}", d.id, new_identifier()));
+                let had_previous = folder.exists();
+                if had_previous {
+                    fs::rename(&folder, &backup).map_err(|e| e.to_string())?;
+                }
+                if let Err(error) = fs::rename(&staging_dir, &folder) {
+                    if had_previous {
+                        let _ = fs::rename(&backup, &folder);
+                    }
+                    let _ = fs::remove_dir_all(&staging_dir);
+                    return Err(error.to_string());
+                }
+                if had_previous {
+                    let _ = fs::remove_dir_all(&backup);
+                }
+                return Ok(());
             }
             let opened = (|| -> Result<(), String> {
                 let mut zip =
@@ -1048,7 +1193,13 @@ pub fn dependency_status(
             Some(DependencyStatus {
                 id: id.clone(),
                 required,
-                installed: d.files.iter().all(|f| folder.join(&f.name).is_file()),
+                installed: (d.id == "powershell7" && crate::adapters::find_pwsh().is_some())
+                    || d.files.iter().all(|f| {
+                        let path = folder.join(&f.name);
+                        path.is_file()
+                            && (d.id != "powershell7"
+                                || hash_file(&path).is_ok_and(|hash| hash == f.sha256))
+                    }),
             })
         })
         .collect()
@@ -1086,7 +1237,7 @@ fn unpack(
     fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     let staging = parent.join(format!(".staging-{}", new_identifier()));
     let result = (|| {
-        let records = if r.format == "zip" {
+        let records = if matches!(r.format.as_str(), "zip" | "zip-split") {
             let limits = ExtractLimits {
                 entries: r.entries as usize,
                 total_bytes: r.unpacked_bytes,
@@ -1218,7 +1369,11 @@ fn import_mismatch(
         .and_then(|e| e.to_str())
         .unwrap_or_default()
         .to_ascii_lowercase();
-    if !c.releases.iter().any(|r| r.format == extension) {
+    if !c
+        .releases
+        .iter()
+        .any(|r| r.format == extension || (extension == "zip" && r.format == "zip-split"))
+    {
         let kind = match extension.as_str() {
             "exe" => "um programa (.exe), como o instalador do projeto,".to_string(),
             "" => "um arquivo sem extensão,".to_string(),
@@ -1422,6 +1577,8 @@ pub struct Inventory {
     active: BTreeMap<String, String>,
     history: Vec<String>,
     busy: bool,
+    powershell_available: bool,
+    shader_replacements: BTreeMap<String, bool>,
     catalog_version: u32,
     catalog_origin: String,
 }
@@ -1456,6 +1613,121 @@ async fn ensure_required(
             Ok(())
         })?;
     }
+    if c.id == "vodka-rdna" {
+        sync_vodka_rdna_shaders(app, base, c, version).await?;
+    }
+    Ok(())
+}
+
+/// Confirms the VODKA RDNA shader manifest and every file it lists.
+pub fn shader_pack_valid(version_dir: &Path) -> bool {
+    let Ok(text) = fs::read_to_string(version_dir.join("shader-pack-manifest.json")) else {
+        return false;
+    };
+    let Ok(manifest) = serde_json::from_str::<serde_json::Value>(&text) else {
+        return false;
+    };
+    if manifest
+        .get("tag")
+        .and_then(|v| v.as_str())
+        .is_none_or(str::is_empty)
+        || manifest
+            .get("archiveSha256")
+            .and_then(|v| v.as_str())
+            .is_none_or(|hash| !valid_sha256(hash))
+    {
+        return false;
+    }
+    let Some(files) = manifest.get("files").and_then(|v| v.as_object()) else {
+        return false;
+    };
+    let mut has_dxil = false;
+    !files.is_empty()
+        && files.iter().all(|(name, expected)| {
+            let safe_name = !name.is_empty()
+                && name
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b));
+            let Some(expected) = expected.as_str() else {
+                return false;
+            };
+            if !safe_name || !valid_sha256(expected) {
+                return false;
+            }
+            has_dxil |= name.to_ascii_lowercase().ends_with(".dxil");
+            hash_file(&version_dir.join("shader-replace").join(name))
+                .is_ok_and(|actual| actual.eq_ignore_ascii_case(expected))
+        })
+        && has_dxil
+}
+
+fn valid_sha256(hash: &str) -> bool {
+    hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+async fn sync_vodka_rdna_shaders(
+    app: Option<&AppHandle>,
+    base: &Path,
+    component: &Component,
+    version: &str,
+) -> Result<(), String> {
+    let directory = install_dir(base, &component.id, version);
+    if shader_pack_valid(&directory) {
+        return Ok(());
+    }
+    let script = directory.join("scripts").join("get-runtimes.ps1");
+    if !script.is_file() {
+        return Err("O script oficial para instalar shaders não está presente nesta versão do VODKA RDNA. Atualize ou reinstale o port.".into());
+    }
+    let powershell = crate::adapters::find_pwsh()
+        .filter(|path| path.is_file())
+        .or_else(|| {
+            let bundled = directory.join("powershell7").join("pwsh.exe");
+            bundled.is_file().then_some(bundled)
+        })
+        .ok_or("PowerShell 7 não está instalado. Instale a dependência em Componentes e tente novamente.")?;
+    emit(app, &component.id, version, "shader-replace", 0, 1);
+    let base = directory.clone();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        let output = crate::process::run_hidden(
+            powershell.to_string_lossy().as_ref(),
+            &[
+                "-NoLogo",
+                "-NoProfile",
+                "-NonInteractive",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-File",
+                script.to_string_lossy().as_ref(),
+                "-Destination",
+                base.to_string_lossy().as_ref(),
+                "-Components",
+                "Shaders",
+            ],
+        )?;
+        if !output.success {
+            let detail = if output.stderr.is_empty() {
+                output.stdout
+            } else {
+                output.stderr
+            };
+            return Err(format!(
+                "O script oficial de shaders falhou (código {}). {}",
+                output.code, detail
+            ));
+        }
+        if !shader_pack_valid(&base) {
+            return Err(
+                "O script terminou, mas o pacote de shaders não passou na verificação SHA-256."
+                    .into(),
+            );
+        }
+        Ok(())
+    })
+    .await
+    .map_err(|error| error.to_string())?;
+    result?;
+    emit(app, &component.id, version, "shader-replace", 1, 1);
     Ok(())
 }
 
@@ -1470,7 +1742,7 @@ pub(crate) async fn inventory(state: &StateManager) -> Result<Inventory, String>
     let hardware = state.hardware();
     let compatibility = ranking(&catalog.components, &hardware);
     let runtimes = state.snapshot().runtimes;
-    let dependency_status = runtimes
+    let dependency_status: BTreeMap<String, Vec<DependencyStatus>> = runtimes
         .installed
         .iter()
         .filter_map(|i| {
@@ -1479,6 +1751,26 @@ pub(crate) async fn inventory(state: &StateManager) -> Result<Inventory, String>
                 format!("{}@{}", i.component, i.version),
                 dependency_status(state.base_directory(), c, &i.version, &catalog.dependencies),
             ))
+        })
+        .collect();
+    let powershell_available = crate::adapters::find_pwsh().is_some()
+        || dependency_status
+            .values()
+            .flatten()
+            .any(|status| status.id == "powershell7" && status.installed);
+    let shader_replacements = runtimes
+        .installed
+        .iter()
+        .filter(|item| item.component == "vodka-rdna")
+        .map(|item| {
+            (
+                format!("{}@{}", item.component, item.version),
+                shader_pack_valid(&install_dir(
+                    state.base_directory(),
+                    &item.component,
+                    &item.version,
+                )),
+            )
         })
         .collect();
     Ok(Inventory {
@@ -1494,6 +1786,8 @@ pub(crate) async fn inventory(state: &StateManager) -> Result<Inventory, String>
         active: runtimes.active,
         history: runtimes.history,
         busy: busy.load(Ordering::SeqCst),
+        powershell_available,
+        shader_replacements,
         catalog_version: catalog.version,
         catalog_origin: catalog.origin,
     })
@@ -1706,6 +2000,17 @@ pub async fn component_action(
                 );
                 Ok(())
             })?;
+            if c.id == "vodka-rdna" {
+                sync_vodka_rdna_shaders(Some(&app), state.base_directory(), &c, &v).await?;
+            }
+        }
+        "repair-shaders" => {
+            if c.id != "vodka-rdna" {
+                return Err("Esta ação só está disponível para VODKA RDNA.".into());
+            }
+            let v = installed_version(&state, None).ok_or("Versão ausente.")?;
+            let _guard = Busy::take()?;
+            ensure_required(Some(&app), &state, &c, &v, &dependencies).await?;
         }
         "update" => {
             let latest = release(&c, None)?.version.clone();
@@ -1761,6 +2066,42 @@ pub async fn component_action(
 mod tests {
     use super::*;
 
+    #[test]
+    fn vodka_rdna_shader_pack_requires_safe_hashed_dxil_files() {
+        let base = std::env::temp_dir().join(format!("hunit-shaders-{}", new_identifier()));
+        let shader_dir = base.join("shader-replace");
+        fs::create_dir_all(&shader_dir).unwrap();
+        let contents = b"verified shader";
+        fs::write(shader_dir.join("shader.dxil"), contents).unwrap();
+        let manifest = serde_json::json!({
+            "tag": "v0.7.6",
+            "archiveSha256": "a".repeat(64),
+            "files": { "shader.dxil": sha256_bytes(contents) }
+        });
+        fs::write(
+            base.join("shader-pack-manifest.json"),
+            serde_json::to_vec(&manifest).unwrap(),
+        )
+        .unwrap();
+        assert!(shader_pack_valid(&base));
+
+        fs::write(shader_dir.join("shader.dxil"), b"changed").unwrap();
+        assert!(!shader_pack_valid(&base));
+
+        let unsafe_manifest = serde_json::json!({
+            "tag": "v0.7.6",
+            "archiveSha256": "a".repeat(64),
+            "files": { "../outside.dxil": sha256_bytes(contents) }
+        });
+        fs::write(
+            base.join("shader-pack-manifest.json"),
+            serde_json::to_vec(&unsafe_manifest).unwrap(),
+        )
+        .unwrap();
+        assert!(!shader_pack_valid(&base));
+        let _ = fs::remove_dir_all(base);
+    }
+
     pub(crate) fn sample() -> Component {
         Component {
             id: "sample".into(),
@@ -1810,6 +2151,7 @@ mod tests {
                 entries: 2,
                 unpacked_bytes: 100,
                 changelog: "https://github.com/owner/repo/releases/tag/v1.0.0".into(),
+                parts: vec![],
             }],
         }
     }

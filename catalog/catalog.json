@@ -1,8 +1,87 @@
 {
   "schema": 3,
-  "version": 10,
-  "published": "2026-12-16",
+  "version": 13,
+  "published": "2026-12-18",
   "components": [
+    {
+      "id": "victory-bogdy",
+      "name": "Victory Bogdy AMD",
+      "developer": "Victory Bogdy",
+      "source": "victory-bogdy/victory-bogdy",
+      "license": "GPL-3.0-or-later",
+      "description": "Runtime AMD experimental com o script oficial do projeto. Usa o PowerShell 7 detectado ou baixa uma cópia portátil verificada. Requer uma instalação local autorizada do jogo; não inclui arquivos do jogo nem tabelas BCPack externas.",
+      "adapter": "victory-bogdy",
+      "based_on": null,
+      "dependencies": ["powershell7"],
+      "optional_dependencies": [],
+      "vendors": {
+        "nvidia": "unsupported",
+        "amd": "experimental",
+        "intel": "unsupported"
+      },
+      "requirements": {
+        "os_build": 10240,
+        "feature_level": "12_0",
+        "shader_model": "6.6",
+        "resource_binding_tier": 3,
+        "enhanced_barriers": false,
+        "wave32": false,
+        "mesh_shaders": "optional",
+        "raytracing": "optional",
+        "avx2": true,
+        "x86_64_v3": true
+      },
+      "minimum": {
+        "vram_mb": null,
+        "ram_mb": null,
+        "note": "Sem mínimo oficial publicado. O fabricante diz que o caminho atual é apenas AMD; GPUs de 8 GB ainda não foram verificadas pelo autor."
+      },
+      "recommended": {
+        "vram_mb": null,
+        "ram_mb": null,
+        "note": "Compatibilidade e desempenho precisam ser validados no hardware do usuário."
+      },
+      "usage": {
+        "vram_mb": null,
+        "ram_mb": null,
+        "note": "Não medido pelo launcher."
+      },
+      "features": [
+        "Pacote oficial AMD V2.6.0 com arquivos divididos e verificação individual de SHA-256",
+        "Inicialização pelo script oficial PLAY_AMD.ps1 via PowerShell 7",
+        "Se pwsh não for encontrado, instala uma cópia portátil oficial e verificada na pasta do port, sem alterar o Windows",
+        "Atualizações obtidas do catálogo de engines publicado pelo projeto"
+      ],
+      "known_issues": [
+        "O próprio projeto classifica a experiência como experimental; desempenho, FSR e 30 FPS não foram verificados pelo autor.",
+        "Tabelas BCPack externas não são incluídas; configure VICTORY_BCPACK_TABLES nas variáveis do perfil, se você já possui o arquivo.",
+        "Requer AVX2, BMI2 e FMA no processador. Se não houver PowerShell 7 instalado, o H-Unit baixa a cópia portátil; isso exige conexão à internet."
+      ],
+      "stability": "experimental",
+      "releases": [
+        {
+          "version": "2.6.0",
+          "tag": "v2.6.0",
+          "channel": "stable",
+          "published": "2026-12-18",
+          "asset": "victory-bogdy-v2.6.0-windows-x64-x86-64-v3.zip",
+          "url": "https://git.victorybogdy.com/victory-bogdy/victory-bogdy/releases/download/v2.6.0/victory-bogdy-v2.6.0-windows-x64-x86-64-v3.zip",
+          "sha256": "39dfd057279f78d2184d2d18f9f8643fd68af7bb7513c41a2aa6b3a80ac99b2a",
+          "bytes": 159107474,
+          "format": "zip-split",
+          "executable": "victory-amd.exe",
+          "entries": 450,
+          "unpacked_bytes": 259033897,
+          "changelog": "https://git.victorybogdy.com/victory-bogdy/victory-bogdy/releases/tag/v2.6.0",
+          "parts": [
+            { "asset": "victory-bogdy-v2.6.0-windows-x64-x86-64-v3.zip.001", "sha256": "7c7281e356b7f9adf650bb97e54a73532d3e550efffafbdc6bb8edea59c6f439", "bytes": 50331648 },
+            { "asset": "victory-bogdy-v2.6.0-windows-x64-x86-64-v3.zip.002", "sha256": "c5e176f6cdf445b3f887f49c668c95d3a21f1ec971692df1fbee9935085bc3f3", "bytes": 50331648 },
+            { "asset": "victory-bogdy-v2.6.0-windows-x64-x86-64-v3.zip.003", "sha256": "3e85ae0330a722b6fea7ed5c76f3b1a39d25e6a884d835bd71f41d3aa0dcad3a", "bytes": 50331648 },
+            { "asset": "victory-bogdy-v2.6.0-windows-x64-x86-64-v3.zip.004", "sha256": "95e29b764c0b726de646ea9789f9cad6c1473dfd282a99f05b89072f9d90001f", "bytes": 8112530 }
+          ]
+        }
+      ]
+    },
     {
       "id": "vodka",
       "name": "VODKA",
@@ -119,11 +198,12 @@
       "developer": "VGLALALA",
       "source": "VGLALALA/vodka-rdna",
       "license": "GPL-3.0-or-later",
-      "description": "Variante do VODKA 0.6.1 para placas AMD Radeon. Os shaders de substituição são baixados do VODKA na primeira execução do próprio launcher do projeto.",
+      "description": "Variante do VODKA 0.6.1 para placas AMD Radeon. O H-Unit instala e valida automaticamente os shaders de substituição oficiais do VODKA e configura o caminho usado pelo port.",
       "adapter": "vodka-rdna",
       "based_on": "skuza-oss/vodka",
       "dependencies": [
-        "d3d12-agility"
+        "d3d12-agility",
+        "powershell7"
       ],
       "optional_dependencies": [
         "fsr",
@@ -888,6 +968,26 @@
     }
   ],
   "dependencies": [
+    {
+      "id": "powershell7",
+      "name": "PowerShell 7 portátil",
+      "version": "7.7.1",
+      "developer": "Microsoft",
+      "license": "MIT (LICENSE.txt e ThirdPartyNotices.txt incluídos no pacote oficial)",
+      "purpose": "Executar o script oficial de inicialização do Victory Bogdy quando o PowerShell 7 não estiver instalado no Windows",
+      "folder": "powershell7",
+      "archive": "https://github.com/PowerShell/PowerShell/releases/download/v7.7.1/PowerShell-7.7.1-win-x64.zip",
+      "archive_sha256": "8f4c3878c8da9a5a599c23294fd585ab3c4269a4ec140cf18b7904cdca132a48",
+      "extract_all": true,
+      "unpacked_bytes": 268705113,
+      "files": [
+        {
+          "name": "pwsh.exe",
+          "source": "pwsh.exe",
+          "sha256": "1d95a10b09d3d2de2afbd95b2094a7de1c4c7196381b73c4a47cb3338109861d"
+        }
+      ]
+    },
     {
       "id": "d3d12-agility",
       "name": "Direct3D 12 Agility SDK",

@@ -12,6 +12,7 @@ import assert from "node:assert/strict";
 import { list_remote_zip } from "./zip-remote.mjs";
 
 function origin(c) {
+  if(c.id==="victory-bogdy" && c.source==="victory-bogdy/victory-bogdy")return "https://git.victorybogdy.com/victory-bogdy/victory-bogdy";
   if(["larpcity","larpcity-amd","larpcity-arc"].includes(c.id) && c.source==="larpcity/larp")return "https://git.larpcity.xyz/larpcity/larp";
   if(c.id==="sixmoon" && c.source==="SrMoon/sixmoon")return "https://git.sixmoon.org/SrMoon/sixmoon";
   return "https://github.com/"+c.source;
@@ -53,19 +54,28 @@ export function check_catalog(bytes) {
     const urls = d.archive ? [d.archive] : d.files.map((f) => f.source);
     for (const url of urls) assert(/^https:\/\/(api\.nuget\.org\/v3-flatcontainer\/|github\.com\/[\w-]+\/[\w.-]+\/(releases\/download\/|raw\/[0-9a-f]{40}\/))/.test(url), url);
     if (d.archive) assert(hex64.test(d.archive_sha256));
+    if (d.extract_all) assert(d.archive && Number.isSafeInteger(d.unpacked_bytes) && d.unpacked_bytes > 0 && d.unpacked_bytes <= 1073741824);
   }
   assert.equal(new Set(components.map((c) => c.id)).size, components.length);
   for (const c of components) {
     assert.match(c.source, /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/);
-    assert(["vodka", "vodka-rdna", "larpcity", "larp-amd", "minixs", "clancy", "oldwolf", "sixmoon", "sixmoon-classic"].includes(c.adapter), c.adapter);
+    assert(["vodka", "vodka-rdna", "larpcity", "larp-amd", "minixs", "clancy", "oldwolf", "sixmoon", "sixmoon-classic", "victory-bogdy"].includes(c.adapter), c.adapter);
     for (const id of [...c.dependencies, ...c.optional_dependencies]) assert(dependency_ids.has(id), id);
     assert(c.releases.length > 0 && c.releases.length <= 12, `${c.id} releases`);
     for (const r of c.releases) {
       assert.equal(r.url, `${origin(c)}/releases/download/${r.tag}/${r.asset}`);
       assert.equal(r.changelog, `${origin(c)}/releases/tag/${r.tag}`);
       assert(hex64.test(r.sha256) && Number.isSafeInteger(r.bytes) && r.bytes > 0);
-      assert(["zip", "exe"].includes(r.format) && ["stable", "prerelease"].includes(r.channel));
+      assert(["zip", "zip-split", "exe"].includes(r.format) && ["stable", "prerelease"].includes(r.channel));
       assert(r.executable.toLowerCase().endsWith(".exe") && !r.executable.includes(".."));
+      if(r.format==="zip-split") {
+        assert(Array.isArray(r.parts) && r.parts.length >= 2 && r.parts.length <= 32);
+        assert.equal(r.parts.reduce((sum,part)=>sum+part.bytes,0),r.bytes);
+        r.parts.forEach((part,index)=>{
+          assert.equal(part.asset,`${r.asset}.${String(index+1).padStart(3,"0")}`);
+          assert(hex64.test(part.sha256) && Number.isSafeInteger(part.bytes) && part.bytes > 0);
+        });
+      } else assert(!r.parts || r.parts.length===0);
     }
   }
   assert.equal(new Set(graphics.map((g) => g.id)).size, graphics.length);
@@ -73,7 +83,7 @@ export function check_catalog(bytes) {
   return catalog;
 }
 
-async function sha256_of(url, limit) {
+async function sha256_of(url, limit, on_chunk = () => {}) {
   const response = await fetch(url, { redirect: "manual", signal: AbortSignal.timeout(180000) });
   let asset=response;
   if(!response.ok){
@@ -84,7 +94,7 @@ async function sha256_of(url, limit) {
   assert(asset.ok);
   const digest = createHash("sha256");
   let size = 0;
-  for await (const chunk of asset.body) { size += chunk.length; assert(size <= limit); digest.update(chunk); }
+  for await (const chunk of asset.body) { size += chunk.length; assert(size <= limit); digest.update(chunk); on_chunk(chunk); }
   return { size, sha256: digest.digest("hex") };
 }
 
@@ -96,6 +106,21 @@ async function check_origins(catalog) {
   }
   for (const c of catalog.components) {
     for (const r of c.releases) {
+      if (r.format === "zip-split") {
+        const whole = createHash("sha256");
+        let total = 0;
+        for (const part of r.parts) {
+          const url = `${origin(c)}/releases/download/${r.tag}/${part.asset}`;
+          const actual = await sha256_of(url, part.bytes, (chunk) => whole.update(chunk));
+          assert.equal(actual.size, part.bytes, `${c.id} ${r.tag} ${part.asset}: bytes`);
+          assert.equal(actual.sha256, part.sha256, `${c.id} ${r.tag} ${part.asset}: SHA-256`);
+          total += actual.size;
+        }
+        assert.equal(total, r.bytes, `${c.id} ${r.tag}: split size`);
+        assert.equal(whole.digest("hex"), r.sha256, `${c.id} ${r.tag}: assembled SHA-256`);
+        console.log(`ok ${c.id} ${r.version} (${r.parts.length} verified parts)`);
+        continue;
+      }
       const download = await sha256_of(r.url, r.bytes);
       assert.equal(download.size, r.bytes, `${c.id} ${r.tag}: bytes`);
       assert.equal(download.sha256, r.sha256, `${c.id} ${r.tag}: SHA-256`);

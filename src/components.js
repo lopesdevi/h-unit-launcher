@@ -8,7 +8,7 @@ const compatibility_labels = {
   incompatible: ["Incompatível", "bad"],
 };
 const vendor_labels = { tested: "testado", experimental: "experimental", unverified: "não verificado", unsupported: "sem suporte" };
-const stage_labels = { download: "Baixando", verify: "Verificando SHA-256", extract: "Extraindo", done: "Concluído" };
+const stage_labels = { download: "Baixando", verify: "Verificando SHA-256", extract: "Extraindo", done: "Concluído", "dependency:powershell7": "Baixando PowerShell 7", "dependency:powershell7:extract": "Instalando PowerShell 7", "shader-replace": "Baixando e verificando shaders" };
 const check_marks = { ok: "ok", warn: "warning", fail: "error", unknown: "info" };
 
 async function load_components() {
@@ -42,27 +42,29 @@ function resources_text(resources) {
 async function component_action(component, action, version = null, path = null) {
   const release = component.releases.find((item) => item.version === version) ?? component.releases.find((item) => item.channel === "stable") ?? component.releases[0];
   const questions = {
-    install: `Baixar ${component.name} ${release.version} (${bytes_text(release.bytes)}) de ${new URL(component.releases[0].url).host}/${component.source}?\n\nO arquivo só é extraído se o SHA-256 bater com o catálogo. Nada é executado até você iniciar um jogo.`,
+    install: `Baixar ${component.name} ${release.version} (${bytes_text(release.bytes)}) de ${new URL(component.releases[0].url).host}/${component.source}?${["victory-bogdy", "vodka-rdna"].includes(component.id) && !runtime.inventory?.powershell_available ? "\n\nSe o PowerShell 7 não estiver instalado, o H-Unit também baixa uma cópia portátil oficial e verificada, sem alterar o Windows." : component.id === "vodka-rdna" ? "\n\nO H-Unit também instala os shaders oficiais do VODKA e confere os arquivos antes de iniciar." : ""}\n\nO arquivo só é extraído se o SHA-256 bater com o catálogo. Nada é executado até você iniciar um jogo.`,
     update: `Instalar a versão mais recente de ${component.name}? A versão atual fica guardada para voltar com Rollback.`,
     remove: `Remover ${component.name} ${version}? Configurações gravadas dentro desta pasta também saem. Saves e caches fora dela continuam.`,
     rollback: `Voltar ${component.name} para a versão instalada anterior?`,
+    "repair-shaders": "Baixar os shaders oficiais do VODKA, validar o SHA-256 do pacote e corrigir a pasta shader-replace desta versão?",
   };
   if (questions[action] && !(await dialog.ask(questions[action], { title: component.name, kind: action === "remove" ? "warning" : "info" }))) return;
   if (action === "import") {
     // Only the package formats this component publishes: offering .exe for a zip release
     // made players pick the project's installer, which never matches the catalog.
-    const extensions = [...new Set(component.releases.map((item) => item.format))];
+    const extensions = [...new Set(component.releases.map((item) => item.format === "zip-split" ? "zip" : item.format))];
     path = await dialog.open({ multiple: false, title: `Arquivo de ${component.name}`, filters: [{ name: `Pacote do ${component.name} (${extensions.map((item) => `.${item}`).join(", ")})`, extensions }] });
     if (!path) return;
   }
   runtime.pending = true;
-  runtime.progress = { id: component.id, version: release.version, stage: action === "install" || action === "update" ? "download" : "verify", done: 0, total: 1 };
+  runtime.progress = { id: component.id, version: version ?? release.version, stage: ["install", "update", "dependency"].includes(action) ? "download" : "verify", done: 0, total: 1 };
   render();
   try {
     runtime.inventory = await call("component_action", { action, id: component.id, version, path });
-    const done = { install: "Instalado e verificado.", import: "Arquivo local verificado e instalado.", update: "Atualizado.", activate: "Versão ativada.", rollback: "Versão anterior ativada.", remove: "Versão removida." };
+    const done = { install: "Instalado e verificado.", import: "Arquivo local verificado e instalado.", update: "Atualizado.", activate: "Versão ativada.", rollback: "Versão anterior ativada.", remove: "Versão removida.", dependency: "Dependência instalada e verificada.", "repair-shaders": "Shaders instalados e verificados." };
     if (done[action]) toast(`${component.name}: ${done[action]}`, "success");
-  } catch {
+  } catch (error) {
+    toast(error, "error");
     runtime.inventory = await invoke("components").catch(() => runtime.inventory);
   } finally {
     runtime.pending = false;
@@ -134,9 +136,12 @@ function component_card(component, compatibility, inventory) {
   const busy = runtime.pending || inventory.busy || Boolean(state.overview.running);
   const choice = runtime.versions[component.id] ?? latest.version;
   const recommended = inventory.recommended === component.id;
+  const dependencies = active ? inventory.dependency_status[`${component.id}@${active}`] ?? [] : [];
+  const missing_dependencies = dependencies.filter((item) => item.required && !item.installed);
 
   const version_rows = installed.map((item) => {
     const is_active = item.version === active;
+    const shader_ok = component.id !== "vodka-rdna" || inventory.shader_replacements?.[`${component.id}@${item.version}`] === true;
     return h(
       "div",
       { class: "list-row" },
@@ -145,6 +150,7 @@ function component_card(component, compatibility, inventory) {
         {},
         h("b", {}, `${component.name} ${item.version}`),
         h("p", {}, `${item.files} arquivos · ${bytes_text(item.bytes)} · ${item.origin === "import" ? "importado" : "baixado"} em ${date_time(item.installed_at)}`),
+        component.id === "vodka-rdna" && !shader_ok && h("div", { class: "check warning" }, h("span", { class: "check-mark" }, icon("alert")), h("div", {}, h("div", { class: "check-title" }, "Pasta shader-replace ausente ou incompleta"), h("div", { class: "check-detail" }, "Baixe e valide o pacote de shaders oficial para usar esta versão.")), button("Corrigir shaders", () => component_action(component, "repair-shaders", item.version), { size: "small", kind: "primary", disabled: busy })),
         integrity_line(component, item.version),
       ),
       h(
@@ -186,11 +192,15 @@ function component_card(component, compatibility, inventory) {
       h("details", { open: compatibility.status !== "compatible" }, h("summary", {}, `Compatibilidade com ${compatibility.gpu || "este PC"}`), h("div", { class: "flush-list" }, requirement_rows(compatibility))),
       progress_bar(component),
       installed.length > 0 && h("div", { class: "flush-list" }, version_rows),
+      missing_dependencies.map((item) => {
+        const dependency = inventory.dependencies.find((entry) => entry.id === item.id);
+        return h("div", { class: "check warning" }, h("span", { class: "check-mark" }, icon("alert")), h("div", {}, h("div", { class: "check-title" }, `${dependency?.name ?? item.id} ausente`), h("div", { class: "check-detail" }, "Instale para iniciar este port.")), button("Instalar", () => component_action(component, "dependency", active, item.id), { size: "small", disabled: busy }));
+      }),
       h(
         "div",
         { class: "row-actions" },
         select(release_options, choice, (value) => (runtime.versions[component.id] = value)),
-        button(installed.some((item) => item.version === choice) ? "Instalada" : "Instalar", () => component_action(component, "install", choice), { kind: installed.length ? "" : "primary", size: "small", icon: "download", disabled: busy || installed.some((item) => item.version === choice) || compatibility.status === "incompatible" }),
+        button(installed.some((item) => item.version === choice) ? "Instalada" : ["victory-bogdy", "vodka-rdna"].includes(component.id) && !inventory.powershell_available ? "Instalar + PowerShell 7" : "Instalar", () => component_action(component, "install", choice), { kind: installed.length ? "" : "primary", size: "small", icon: "download", disabled: busy || installed.some((item) => item.version === choice) || compatibility.status === "incompatible" }),
         button("Importar arquivo", () => component_action(component, "import"), { size: "small", disabled: busy }),
         newer_available && button(`Atualizar para ${latest.version}`, () => component_action(component, "update"), { size: "small", kind: "primary", disabled: busy }),
         installed.length > 1 && button("Rollback", () => component_action(component, "rollback"), { size: "small", disabled: busy }),
